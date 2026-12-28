@@ -34,17 +34,21 @@ Works on Windows 10 and 11 (64-bit).
 
 ## What he does
 
-| | |
-|:---:|:---:|
-| <img src="media/blessing.png" width="308" alt="Murugan with six arms, his weapons and the rooster flag"><br>**Blesses you**<br>Six arms unfold, with his weapons and rooster flag | <img src="media/water.png" width="308" alt="Murugan drinking from a brass tumbler"><br>**Reminds you to drink water**<br>And drinks with you |
-| <img src="media/mango.png" width="308" alt="Murugan holding a mango as leaves fall"><br>**Catches mangoes**<br>And eats them, of course | <img src="media/rooster.png" width="308" alt="Murugan and his peacock with a rooster"><br>**Meets his rooster**<br>When it drops by to say hello |
+| | | |
+|:---:|:---:|:---:|
+| <img src="media/blessing.png" width="260" alt="Murugan with six arms, his weapons and the rooster flag"><br>**Blesses you**<br>Six arms unfold, with his weapons and rooster flag | <img src="media/vel-light.png" width="260" alt="The tip of the vel shining"><br>**Lights his vel**<br>Double-click him to see it shine | <img src="media/vel-practice.png" width="260" alt="The vel spinning above his hand"><br>**Practises with his vel**<br>He tosses it, spins it and catches it |
+| <img src="media/rain.png" width="260" alt="Rain falling from a small cloud"><br>**Dances in the rain**<br>A little cloud comes, and the peacock dances | <img src="media/rainbow.png" width="260" alt="A rainbow over Murugan and his peacock"><br>**Brings a rainbow**<br>It appears when the rain stops | <img src="media/water.png" width="260" alt="Murugan drinking from a brass tumbler"><br>**Reminds you to drink water**<br>And drinks with you |
+| <img src="media/meditate.png" width="260" alt="Murugan meditating under a golden Om"><br>**Meditates**<br>With a golden Om above him | <img src="media/mango.png" width="260" alt="Murugan holding a mango as leaves fall"><br>**Catches mangoes**<br>And eats them, of course | <img src="media/rooster.png" width="260" alt="Murugan and his peacock with a rooster"><br>**Meets his rooster**<br>When it drops by to say hello |
 
 He also:
 
 - walks and jumps between your open windows, and rides along when you drag one
 - asks how you are, by name
-- races around the screen on his peacock, meditates, dances in the rain and practises with his vel
+- flies and races around the screen on his peacock
+- watches a butterfly land on his vel, feeds the peacock, and dances
 - sleeps while you are away, and welcomes you back
+
+He does these on his own while you work. To see one straight away, right-click him and open **Activities**.
 
 ## Controls
 
