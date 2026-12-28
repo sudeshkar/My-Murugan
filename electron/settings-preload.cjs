@@ -6,7 +6,6 @@ const fill = (text, values) => text.replace(/\{(\w)\}/g, (_m, key) => String(val
 
 window.addEventListener('DOMContentLoaded', async () => {
   const $ = (id) => document.getElementById(id);
-  const set = (key, value) => ipcRenderer.send('settings-set', key, value);
   const node = (tag, className, text) => {
     const el = document.createElement(tag);
     if (className) el.className = className;
@@ -22,13 +21,25 @@ window.addEventListener('DOMContentLoaded', async () => {
     select.value = String(value);
   };
 
-  let words = {};
-  let savedName = '';
-  let savedTimer = 0;
-  const showName = () => {
-    $('saveName').disabled = $('name').value === savedName;
-    $('saveName').textContent = savedTimer ? words.saved : words.save;
+  // Changes are kept here until Save is pressed.
+  let saved = null;
+  let draft = {};
+  let doneTimer = 0;
+  const value = (key) => (Object.hasOwn(draft, key) ? draft[key] : saved[key]);
+  const edit = (key, next) => {
+    if (next === saved[key]) delete draft[key];
+    else draft[key] = next;
+    clearTimeout(doneTimer);
+    doneTimer = 0;
+    showBar();
   };
+  function showBar() {
+    const dirty = Object.keys(draft).length > 0;
+    $('saveBar').hidden = !dirty && !doneTimer;
+    $('saveBar').className = dirty ? '' : 'done';
+    $('saveText').textContent = dirty ? saved.strings.unsaved : saved.strings.saved;
+    $('save').hidden = $('undo').hidden = !dirty;
+  }
 
   function showUpdate(s, t) {
     const busy = ['checking', 'downloading', 'installing'].includes(s.state);
@@ -42,6 +53,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   function show(s) {
     if (!s) return;
+    saved = s;
     const t = s.strings;
     document.documentElement.lang = s.lang;
     document.title = t.settingsTitle;
@@ -61,51 +73,48 @@ window.addEventListener('DOMContentLoaded', async () => {
       else {
         const choose = node('button', 'small', t.choose);
         choose.type = 'button';
-        choose.addEventListener('click', () => set('character', c.id));
+        choose.addEventListener('click', () => ipcRenderer.send('settings-character', c.id));
         text.append(choose);
       }
       card.append(picture, text);
       return card;
     }));
-    words = t;
-    // Never overwrite a name that is being typed.
-    if ($('name').value === savedName) $('name').value = s.name;
-    savedName = s.name;
+    if ($('name').value !== value('name')) $('name').value = value('name');
     $('name').placeholder = t.noName;
-    showName();
-    $('sound').checked = s.sound === true;
+    $('sound').checked = value('sound') === true;
     $('sound').disabled = s.sound === null;
-    options($('language'), [['en', 'English'], ['ta', 'தமிழ்']], s.lang);
+    options($('language'), [['en', 'English'], ['ta', 'தமிழ்']], value('lang'));
     options($('water'), [[0, t.off], ...[30, 45].map((m) => [m, fill(t.every, { m })]),
-      [60, t.everyHour], [90, t.everyHalfMore], [120, t.everyTwo]], s.water);
-    options($('size'), ['small', 'medium', 'large'].map((k) => [k, t[k]]), s.size);
-    $('talk').checked = s.talk;
-    $('roam').checked = !s.quiet;
-    $('startup').checked = s.startup;
+      [60, t.everyHour], [90, t.everyHalfMore], [120, t.everyTwo]], value('water'));
+    options($('size'), ['small', 'medium', 'large'].map((k) => [k, t[k]]), value('size'));
+    $('talk').checked = value('talk');
+    $('roam').checked = !value('quiet');
+    $('startup').checked = value('startup');
     $('startup').disabled = !s.startupAvailable;
     showUpdate(s.update, t);
+    showBar();
   }
 
-  $('language').addEventListener('change', (e) => set('lang', e.target.value));
-  $('water').addEventListener('change', (e) => set('water', Number(e.target.value)));
-  $('size').addEventListener('change', (e) => set('size', e.target.value));
-  $('talk').addEventListener('change', (e) => set('talk', e.target.checked));
-  $('roam').addEventListener('change', (e) => set('quiet', !e.target.checked));
-  $('startup').addEventListener('change', (e) => set('startup', e.target.checked));
-  $('sound').addEventListener('change', (e) => set('sound', e.target.checked));
-  $('name').addEventListener('input', () => {
-    clearTimeout(savedTimer);
-    savedTimer = 0;
-    showName();
-  });
-  $('nameForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    savedName = await ipcRenderer.invoke('settings-name', $('name').value);
-    $('name').value = savedName;
-    clearTimeout(savedTimer);
-    savedTimer = setTimeout(() => { savedTimer = 0; showName(); }, 2000);
-    showName();
-  });
+  $('name').addEventListener('input', (e) => edit('name', e.target.value));
+  $('sound').addEventListener('change', (e) => edit('sound', e.target.checked));
+  $('language').addEventListener('change', (e) => edit('lang', e.target.value));
+  $('water').addEventListener('change', (e) => edit('water', Number(e.target.value)));
+  $('size').addEventListener('change', (e) => edit('size', e.target.value));
+  $('talk').addEventListener('change', (e) => edit('talk', e.target.checked));
+  $('roam').addEventListener('change', (e) => edit('quiet', !e.target.checked));
+  $('startup').addEventListener('change', (e) => edit('startup', e.target.checked));
+  const save = async () => {
+    if (!Object.keys(draft).length) return;
+    const state = await ipcRenderer.invoke('settings-save', draft);
+    if (!state) return;
+    draft = {};
+    clearTimeout(doneTimer);
+    doneTimer = setTimeout(() => { doneTimer = 0; showBar(); }, 2500);
+    show(state);
+  };
+  $('save').addEventListener('click', save);
+  $('undo').addEventListener('click', () => { draft = {}; show(saved); });
+  $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) save(); });
   $('update').addEventListener('click', () => ipcRenderer.send('settings-update'));
   $('page').addEventListener('click', () => ipcRenderer.send('settings-page'));
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.close(); });

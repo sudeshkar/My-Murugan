@@ -61,7 +61,8 @@ He also:
 
 <img src="media/dashboard.png" align="right" width="300" alt="Dashboard with the current character, the update button and the settings">
 
-See which character is on your desktop, and change your name, sound, language, water reminder, size and more.
+See which character is on your desktop, and change your name, sound, language, water reminder, size and more. Press
+**Save** when you are done.
 
 **Get new characters and updates** looks here for a newer version, installs it, and brings him back in a moment.
 Your name and settings are kept.

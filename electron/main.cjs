@@ -633,12 +633,17 @@ ipcMain.handle('get-name', (event) => (sentBy(event, win) ? settings.name || '' 
 ipcMain.handle('get-character', (event) => (sentBy(event, win) ? settings.character : ''));
 
 ipcMain.handle('settings-state', (event) => (sentBy(event, panel) ? settingsState() : null));
-ipcMain.on('settings-set', (event, key, value) => {
-  if (sentBy(event, panel) && typeof key === 'string') change(key, value);
-});
-ipcMain.handle('settings-name', (event, value) => {
-  if (sentBy(event, panel)) setName(value);
-  return settings.name || '';
+ipcMain.on('settings-character', (event, id) => { if (sentBy(event, panel)) change('character', id); });
+ipcMain.handle('settings-save', (event, values) => {
+  if (!sentBy(event, panel) || !values || typeof values !== 'object') return null;
+  for (const key of ['lang', 'sound', 'water', 'size', 'talk', 'quiet', 'startup']) {
+    if (Object.hasOwn(values, key)) change(key, values[key]);
+  }
+  if (Object.hasOwn(values, 'name')) setName(values.name);
+  // The page confirms a sound change a moment later.
+  const state = settingsState();
+  if (typeof values.sound === 'boolean' && state.sound !== null) state.sound = values.sound;
+  return state;
 });
 ipcMain.on('settings-update', (event) => { if (sentBy(event, panel)) updater.update(refreshSettings); });
 ipcMain.on('settings-page', (event) => { if (sentBy(event, panel)) shell.openExternal(RELEASES); });

@@ -1,7 +1,7 @@
 {
   "name": "murugan-desktop",
   "productName": "Murugan Desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Interactive 3D Lord Murugan and his peacock for the Windows desktop",
   "author": "Murugan Desktop",
   "main": "electron/main.cjs",
