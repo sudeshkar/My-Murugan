@@ -1,0 +1,100 @@
+{
+  "name": "murugan-desktop",
+  "productName": "Murugan Desktop",
+  "version": "1.0.0",
+  "description": "Interactive 3D Lord Murugan and his peacock for the Windows desktop",
+  "author": "Murugan Desktop",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "shot": "electron tools/shot.cjs",
+    "dist": "electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "koffi": "^3.5.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.murugan.desktop",
+    "productName": "Murugan Desktop",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "!src/stage.*",
+      "assets/**/*",
+      "package.json",
+      "!node_modules/three/src/**/*",
+      "!node_modules/koffi/{doc,lib,vendor}/**/*",
+      "!node_modules/koffi/src/**/*.{cc,hh,h,c,S,asm,inc,txt}",
+      "!node_modules/koffi/cnoke.cjs",
+      "!node_modules/@koromix/!(koffi-win32-x64)/**/*",
+      "!node_modules/@koromix/**/*.lib",
+      {
+        "from": "node_modules/three/examples/jsm",
+        "to": "node_modules/three/examples/jsm",
+        "filter": [
+          "environments/RoomEnvironment.js",
+          "loaders/GLTFLoader.js",
+          "utils/BufferGeometryUtils.js",
+          "utils/SkeletonUtils.js"
+        ]
+      }
+    ],
+    "asar": true,
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Murugan Desktop",
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": true,
+      "include": "build/installer.nsh",
+      "artifactName": "Murugan-Desktop-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Murugan-Desktop-Portable-${version}.${ext}"
+    },
+    "asarUnpack": [
+      "node_modules/@koromix/koffi-win32-x64/**/*"
+    ],
+    "copyright": "Murugan Desktop",
+    "publish": {
+      "provider": "github",
+      "owner": "sudeshkar",
+      "repo": "My-Murugan"
+    },
+    "afterPack": "build/check-package.cjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sudeshkar/My-Murugan.git"
+  }
+}

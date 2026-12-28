@@ -1,0 +1,223 @@
+// Small WebAudio synthesiser: every sound is generated, nothing is loaded.
+// The context is created on the first sound and suspended when idle, so it costs nothing at rest.
+
+const LEVEL = 0.25, STORE = 'murugan.muted';
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function loadMuted() { try { return localStorage.getItem(STORE) === '1'; } catch { return false; } }
+function saveMuted(m) { try { localStorage.setItem(STORE, m ? '1' : '0'); } catch { /* storage unavailable */ } }
+
+// `options.context` lets a caller supply its own (for example offline) context.
+export function createAudio(options = {}) {
+  let ctx = null, bus = null, wet = null, master = null, noise = null;
+  let muted = loadMuted(), busyUntil = 0, idleTimer = 0;
+  const lastPlayed = {};
+
+  function open() {
+    if (ctx) return true;
+    try { ctx = options.context || new AudioContext({ latencyHint: 'playback' }); } catch { return false; }
+    bus = ctx.createGain();
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.25;
+    master = ctx.createGain(); master.gain.value = muted ? 0 : LEVEL;
+    bus.connect(comp).connect(master).connect(ctx.destination);
+
+    const rate = ctx.sampleRate;
+    noise = ctx.createBuffer(1, rate * 2, rate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+    // short temple-hall reverb
+    const ir = ctx.createBuffer(2, Math.floor(rate * 1.6), rate);
+    for (let c = 0; c < 2; c++) {
+      const s = ir.getChannelData(c); let low = 0;
+      for (let i = 0; i < s.length; i++) { low += (Math.random() * 2 - 1 - low) * 0.35; s[i] = low * (1 - i / s.length) ** 3; }
+    }
+    const verb = ctx.createConvolver(); verb.buffer = ir;
+    const ret = ctx.createGain(); ret.gain.value = 0.35;
+    wet = ctx.createGain(); wet.connect(verb).connect(ret).connect(bus);
+    return true;
+  }
+
+  // Gain with a click-free envelope: linear attack, exponential decay, linear run-out to zero.
+  function env(t, attack, peak, dur, send = 0) {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(peak * 0.002, t + dur);
+    g.gain.linearRampToValueAtTime(0, t + dur + 0.02);
+    g.connect(bus);
+    if (send) { const s = ctx.createGain(); s.gain.value = send; g.connect(s).connect(wet); }
+    return g;
+  }
+  // Gain that swells, holds and releases, for voices and beds.
+  function swell(t, attack, peak, dur, release, send = 0) {
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + attack);
+    g.gain.setValueAtTime(peak, t + dur - release);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    g.connect(bus);
+    if (send) { const s = ctx.createGain(); s.gain.value = send; g.connect(s).connect(wet); }
+    return g;
+  }
+  function osc(type, freq, t, dur, out) {
+    const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
+    o.connect(out); o.start(t); o.stop(t + dur + 0.05);
+    return o;
+  }
+  function hiss(t, dur, out) {
+    const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true;
+    n.connect(out); n.start(t, Math.random() * 1.5); n.stop(t + dur + 0.05);
+    return n;
+  }
+  function filter(type, freq, q, out) {
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    f.connect(out); return f;
+  }
+
+  // Bird voice: a gliding reedy tone through two formants.
+  // points = [[time offset, pitch], ...]
+  function cry(t, points, dur, peak, formants, send) {
+    const g = swell(t, 0.035, peak, dur, Math.min(0.14, dur * 0.45), send);
+    const a = filter('bandpass', formants[0], 2.2, g), b = filter('bandpass', formants[1], 4, g);
+    const tone = ctx.createGain(); tone.connect(a); tone.connect(b);
+    for (const [type, detune, level] of [['sawtooth', 0, 0.8], ['triangle', 9, 0.6]]) {
+      const l = ctx.createGain(); l.gain.value = level; l.connect(tone);
+      const o = osc(type, points[0][1], t, dur, l); o.detune.value = detune;
+      for (let i = 1; i < points.length; i++) o.frequency.exponentialRampToValueAtTime(points[i][1], t + points[i][0]);
+    }
+  }
+
+  // Each sound schedules itself at t and returns its length in seconds.
+  const SOUNDS = {
+    bell(t) {
+      const f = 587;
+      // [ratio, level, decay]: hum, prime, minor third, fifth, octave and upper partials
+      for (const [r, l, d] of [[0.5, 0.16, 5.2], [1, 0.3, 4.4], [1.2, 0.17, 3.4], [1.506, 0.1, 2.6], [2, 0.2, 2.4], [2.52, 0.09, 1.5], [3.01, 0.07, 1.1], [4.17, 0.06, 0.7], [5.43, 0.04, 0.4]]) {
+        const g = env(t, 0.004, l * 0.5, d, 0.4);
+        osc('sine', f * r - 0.6, t, d, g); osc('sine', f * r + 0.7, t, d, g); // slow beating
+      }
+      hiss(t, 0.05, filter('bandpass', 3400, 1.2, env(t, 0.002, 0.12, 0.05)));
+      return 5.4;
+    },
+    chime(t) {
+      // Mohanam: Sa Ri2 Ga3 Pa Da2 Sa'
+      [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2].forEach((r, i) => {
+        const at = t + i * 0.115, f = 523.25 * r, d = 1.3 + i * 0.12;
+        osc('sine', f, at, d, env(at, 0.008, 0.2, d, 0.5));
+        osc('sine', f * 2, at, d * 0.6, env(at, 0.006, 0.05, d * 0.6, 0.4));
+        osc('sine', f * 3.98, at, 0.25, env(at, 0.004, 0.022, 0.25));
+      });
+      return 2.6;
+    },
+    vel(t) {
+      const w = swell(t, 0.28, 0.42, 1.15, 0.8, 0.3);
+      const f = filter('bandpass', 700, 1.6, w);
+      f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(5200, t + 0.42); f.frequency.exponentialRampToValueAtTime(1500, t + 1.15);
+      hiss(t, 1.15, f);
+      [1244, 1661, 2217, 2793, 3729].forEach((p, i) => {
+        const at = t + 0.16 + i * 0.045, d = 1.7 - i * 0.18;
+        const g = env(at, 0.02, 0.085 / (1 + i * 0.35), d, 0.6);
+        const trem = ctx.createGain(); trem.gain.value = 0.7; trem.connect(g);
+        const depth = ctx.createGain(); depth.gain.value = 0.3; depth.connect(trem.gain);
+        osc('sine', 7 + i * 1.7, at, d, depth);
+        const o = osc('sine', p * 0.94, at, d, trem); o.frequency.exponentialRampToValueAtTime(p, at + 0.2);
+        osc('sine', p * 1.004, at, d, trem);
+      });
+      return 2.2;
+    },
+    unfold(t) {
+      // a warm open chord on Re swells upward; its notes are partials of the bell that follows
+      [146.8, 293.7, 440, 587.3, 740].forEach((f, i) => {
+        const at = t + i * 0.16, d = 1.75 - i * 0.16, g = swell(at, d * 0.62, 0.15 / (1 + i * 0.25), d, d * 0.36, 0.5);
+        for (const cents of [-5, 5]) { const o = osc('sine', f * 0.985, at, d, g); o.detune.value = cents; o.frequency.exponentialRampToValueAtTime(f, at + 0.5); }
+      });
+      const f = filter('bandpass', 600, 1.4, swell(t, 1.0, 0.09, 1.6, 0.55, 0.4));
+      f.frequency.setValueAtTime(600, t); f.frequency.exponentialRampToValueAtTime(4200, t + 1.4);
+      hiss(t, 1.6, f);
+      // rising Mohanam glints
+      [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2, 3].forEach((r, i) => {
+        const at = t + 0.3 + i * 0.125 - i * i * 0.003, p = 587.3 * r;
+        osc('sine', p, at, 0.6, env(at, 0.012, 0.05 + i * 0.006, 0.6, 0.7));
+        osc('sine', p * 2.005, at, 0.3, env(at, 0.01, 0.014, 0.3, 0.5));
+      });
+      return 1.9;
+    },
+    call(t) {
+      cry(t, [[0, 520], [0.13, 900], [0.3, 820], [0.52, 560]], 0.54, 0.5, [1050, 2300], 0.5);
+      cry(t + 0.68, [[0, 500], [0.12, 840], [0.3, 760], [0.6, 500]], 0.62, 0.36, [1000, 2200], 0.6);
+      return 1.6;
+    },
+    flutter(t) {
+      let at = t;
+      for (let i = 0; i < 7; i++) {
+        const l = 0.95 * (1 - i * 0.09), g = env(at, 0.022, l, 0.13);
+        const f = filter('bandpass', 420, 0.8, g);
+        f.frequency.setValueAtTime(760, at); f.frequency.exponentialRampToValueAtTime(260, at + 0.12);
+        hiss(at, 0.13, f);
+        at += 0.105 + i * 0.008;
+      }
+      return at - t + 0.1;
+    },
+    crow(t) {
+      cry(t, [[0, 520], [0.1, 640]], 0.14, 0.36, [1100, 2500], 0.25);
+      cry(t + 0.17, [[0, 640], [0.08, 700]], 0.12, 0.34, [1200, 2600], 0.25);
+      cry(t + 0.32, [[0, 700], [0.1, 860], [0.2, 820]], 0.22, 0.4, [1250, 2700], 0.25);
+      cry(t + 0.57, [[0, 780], [0.12, 960], [0.45, 860], [0.8, 520]], 0.82, 0.42, [1200, 2600], 0.4);
+      return 1.6;
+    },
+    drop(t) {
+      const o = osc('sine', 880, t, 0.42, env(t, 0.004, 0.42, 0.42, 0.25)); o.frequency.exponentialRampToValueAtTime(587, t + 0.07);
+      const h = osc('triangle', 1760, t, 0.14, env(t, 0.003, 0.1, 0.14)); h.frequency.exponentialRampToValueAtTime(1174, t + 0.06);
+      return 0.6;
+    },
+    rain(t) {
+      const dur = 5.2;
+      hiss(t, dur, filter('highpass', 700, 0.4, filter('lowpass', 5200, 0.4, swell(t, 0.9, 0.15, dur, 1.5))));
+      hiss(t, dur, filter('lowpass', 420, 0.5, swell(t, 1.1, 0.16, dur, 1.6)));
+      for (let i = 0; i < 46; i++) {
+        const at = t + 0.3 + (i / 46) * (dur - 1.1) + rand(0, 0.12), f = rand(1100, 2900);
+        const o = osc('sine', f, at, 0.06, env(at, 0.003, rand(0.02, 0.06), 0.06, 0.4)); o.frequency.exponentialRampToValueAtTime(f * 1.35, at + 0.05);
+      }
+      return dur + 0.2;
+    },
+  };
+
+  function sleepWhenIdle() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (ctx.currentTime < busyUntil) sleepWhenIdle();
+      else if (ctx.state === 'running') ctx.suspend().catch(() => {});
+    }, 4000);
+  }
+
+  function schedule(name) {
+    const t = ctx.currentTime + 0.02;
+    busyUntil = Math.max(busyUntil, t + SOUNDS[name](t) + 1.6); // leave room for the reverb tail
+  }
+
+  function play(name) {
+    if (muted || !Object.hasOwn(SOUNDS, name)) return;
+    const now = performance.now();
+    if (now - (lastPlayed[name] ?? -1e9) < 90) return; // a double trigger would only get louder
+    lastPlayed[name] = now;
+    if (!open()) return;
+    if (options.context) { schedule(name); return; }
+    if (ctx.state === 'running') schedule(name);
+    else ctx.resume().then(() => {
+      // a blocked context can wake much later: drop stale sounds instead of playing them all at once
+      if (!muted && performance.now() - now < 600) schedule(name);
+    }).catch(() => {});
+    sleepWhenIdle();
+  }
+
+  return {
+    play,
+    setMuted(on) {
+      muted = !!on; saveMuted(muted);
+      if (master) master.gain.setTargetAtTime(muted ? 0 : LEVEL, ctx.currentTime, 0.03);
+    },
+    get muted() { return muted; },
+  };
+}

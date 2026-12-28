@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Welcome</title>
+<style>
+  :root {
+    --deep: #042c33; --teal: #07454c; --line: #2b7f80;
+    --gold: #f2c14e; --cream: #fdf3d9; --soft: #a9d3cc;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: linear-gradient(var(--teal), var(--deep) 62%);
+    color: var(--cream);
+    font: 15px/1.5 "Segoe UI", "Nirmala UI", sans-serif;
+    overflow: hidden auto; user-select: none; cursor: default;
+  }
+  .drag { position: fixed; inset: 0 0 auto; height: 36px; -webkit-app-region: drag; }
+  .langs { position: fixed; z-index: 1; top: 5px; left: 10px; display: flex; gap: 4px; -webkit-app-region: no-drag; }
+  .langs button { height: 26px; padding: 0 11px; border: 1px solid transparent; border-radius: 13px; background: none; color: var(--soft); font-size: 13px; line-height: 1; }
+  .langs button[aria-pressed=true] { border-color: var(--gold); color: var(--gold); }
+  .fan { display: block; width: 100%; height: 208px; }
+  main { padding: 6px 48px 0; }
+  h1 {
+    margin: 0 0 14px; text-align: center; color: var(--gold);
+    font: 400 40px/1.1 "Palatino Linotype", Georgia, "Nirmala UI", serif;
+  }
+  label[for=name] { display: block; margin-bottom: 8px; font-size: 16px; text-align: center; }
+  #name {
+    width: 100%; height: 48px; padding: 0 16px;
+    font: inherit; font-size: 18px; text-align: center;
+    color: var(--cream); background: #03232a;
+    border: 1px solid var(--line); border-radius: 10px;
+    user-select: text; cursor: text;
+  }
+  #hint { margin: 6px 0 14px; font-size: 13px; text-align: center; color: var(--soft); }
+  .check { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 18px; }
+  #startup { width: 18px; height: 18px; margin: 0; accent-color: var(--gold); }
+  #startup:disabled + label { opacity: .6; }
+  button { font: inherit; cursor: pointer; }
+  #submit {
+    display: block; width: 100%; height: 48px; border: 0; border-radius: 10px;
+    background: var(--gold); color: #2c1a02; font-size: 17px; font-weight: 600;
+  }
+  #submit:hover { background: #ffd673; }
+  #submit:active { background: #dba936; }
+  #skip {
+    display: block; margin: 10px auto 0; padding: 4px 12px; border: 0; border-radius: 6px;
+    background: none; color: var(--soft); text-decoration: underline; text-underline-offset: 3px;
+  }
+  #skip:hover { color: var(--cream); }
+  @media (max-height: 555px) { .fan { height: 130px; } }
+  @media (max-height: 475px) { .fan { display: none; } main { padding-top: 40px; } }
+  :focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
+</style>
+</head>
+<body>
+<div class="drag"></div>
+<div class="langs" role="group" aria-label="Language"><button type="button" data-lang="en">English</button><button type="button" data-lang="ta" lang="ta">தமிழ்</button></div>
+<svg class="fan" viewBox="0 0 460 208" aria-hidden="true">
+  <defs>
+    <linearGradient id="gold"><stop offset="0" stop-color="#fff0a8"/><stop offset=".5" stop-color="#ffcf3f"/><stop offset=".5" stop-color="#d98d12"/><stop offset="1" stop-color="#ffd35a"/></linearGradient>
+    <g id="f">
+      <path d="M0 0V-108" stroke="#c98f35" stroke-width="2"/>
+      <path d="M0-52C-22-84-28-112-20-136-14-152 14-152 20-136 28-112 22-84 0-52Z" fill="#17896f"/>
+      <ellipse cy="-126" rx="15" ry="18" fill="#cf8a34"/>
+      <ellipse cy="-124" rx="11.5" ry="13.5" fill="#17aec4"/>
+      <ellipse cy="-121" rx="7.5" ry="8.5" fill="#151b63"/>
+    </g>
+  </defs>
+  <g transform="translate(230 196)">
+    <g opacity=".5"><use href="#f" transform="rotate(-78) scale(1.18)"/><use href="#f" transform="rotate(-54) scale(1.18)"/><use href="#f" transform="rotate(-30) scale(1.18)"/><use href="#f" transform="rotate(30) scale(1.18)"/><use href="#f" transform="rotate(54) scale(1.18)"/><use href="#f" transform="rotate(78) scale(1.18)"/></g>
+    <use href="#f" transform="rotate(-66)"/><use href="#f" transform="rotate(-42)"/><use href="#f" transform="rotate(-18)"/><use href="#f" transform="rotate(18)"/><use href="#f" transform="rotate(42)"/><use href="#f" transform="rotate(66)"/>
+    <g stroke="#3a1a05" stroke-width="2.5" stroke-linejoin="round" fill="url(#gold)">
+      <path d="M-3.5-74h7V8h-7Z"/>
+      <path d="M0-172C8-150 23-140 23-120 23-103 10-86 4-74H-4C-10-86-23-103-23-120-23-140-8-150 0-172Z"/>
+      <rect x="-12" y="-78" width="24" height="8" rx="4"/>
+    </g>
+    <ellipse cy="-119" rx="5" ry="6.5" fill="#d4202c" stroke="#3a1a05" stroke-width="1.5"/>
+  </g>
+</svg>
+<main>
+  <h1 data-t="vanakkam">Vanakkam!</h1>
+  <form id="form" autocomplete="off">
+    <label for="name" data-t="askName">What should Murugan call you?</label>
+    <input id="name" type="text" maxlength="200" spellcheck="false" aria-describedby="hint">
+    <p id="hint" data-t="nameHint">Your name stays on this PC.</p>
+    <div class="check"><input id="startup" type="checkbox"><label for="startup" data-t="startup">Start with Windows</label></div>
+    <button id="submit" type="submit">Start</button>
+    <button id="skip" type="button">Skip</button>
+  </form>
+</main>
+</body>
+</html>

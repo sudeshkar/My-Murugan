@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 6 432 206" width="432" height="206" role="img" aria-label="Golden vel in front of peacock feathers">
+  <defs>
+    <linearGradient id="gold"><stop offset="0" stop-color="#fff0a8"/><stop offset=".5" stop-color="#ffcf3f"/><stop offset=".5" stop-color="#d98d12"/><stop offset="1" stop-color="#ffd35a"/></linearGradient>
+    <g id="f">
+      <path d="M0 0V-108" stroke="#c98f35" stroke-width="2"/>
+      <path d="M0-52C-22-84-28-112-20-136-14-152 14-152 20-136 28-112 22-84 0-52Z" fill="#17896f"/>
+      <ellipse cy="-126" rx="15" ry="18" fill="#cf8a34"/>
+      <ellipse cy="-124" rx="11.5" ry="13.5" fill="#17aec4"/>
+      <ellipse cy="-121" rx="7.5" ry="8.5" fill="#151b63"/>
+    </g>
+  </defs>
+  <g transform="translate(230 196)">
+    <g opacity=".5"><use href="#f" transform="rotate(-78) scale(1.18)"/><use href="#f" transform="rotate(-54) scale(1.18)"/><use href="#f" transform="rotate(-30) scale(1.18)"/><use href="#f" transform="rotate(30) scale(1.18)"/><use href="#f" transform="rotate(54) scale(1.18)"/><use href="#f" transform="rotate(78) scale(1.18)"/></g>
+    <use href="#f" transform="rotate(-66)"/><use href="#f" transform="rotate(-42)"/><use href="#f" transform="rotate(-18)"/><use href="#f" transform="rotate(18)"/><use href="#f" transform="rotate(42)"/><use href="#f" transform="rotate(66)"/>
+    <g stroke="#3a1a05" stroke-width="2.5" stroke-linejoin="round" fill="url(#gold)">
+      <path d="M-3.5-74h7V8h-7Z"/>
+      <path d="M0-172C8-150 23-140 23-120 23-103 10-86 4-74H-4C-10-86-23-103-23-120-23-140-8-150 0-172Z"/>
+      <rect x="-12" y="-78" width="24" height="8" rx="4"/>
+    </g>
+    <ellipse cy="-119" rx="5" ry="6.5" fill="#d4202c" stroke="#3a1a05" stroke-width="1.5"/>
+  </g>
+</svg>
