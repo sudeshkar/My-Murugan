@@ -18,7 +18,6 @@ It then appears in the dashboard with a "New" mark and a **Choose** button.
    - `Murugan-Desktop-Setup-1.1.0.exe`
    - `Murugan-Desktop-Setup-1.1.0.exe.blockmap`
    - `latest.yml` (the update button reads this one)
-   - `Murugan-Desktop-Portable-1.1.0.exe`
 
 Install the new version yourself before publishing it. The installer is not signed, so anyone who can publish releases
 here can send software to everyone who presses the button. Protect the GitHub account with two-factor authentication.

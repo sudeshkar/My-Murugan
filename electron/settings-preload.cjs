@@ -34,6 +34,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     const busy = ['checking', 'downloading', 'installing'].includes(s.state);
     $('update').disabled = busy;
     $('status').textContent = fill(t[s.state] || t.idle, { v: s.version, p: s.percent });
+    $('status').className = s.state === 'latest' ? 'good' : '';
     $('bar').hidden = s.state !== 'downloading';
     $('bar').value = s.percent || 0;
     $('page').hidden = !['portable', 'failed'].includes(s.state);

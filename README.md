@@ -66,8 +66,6 @@ See which character is on your desktop, and change your name, sound, language, w
 **Get new characters and updates** looks here for a newer version, installs it, and brings him back in a moment.
 Your name and settings are kept.
 
-The portable version runs without installing, but cannot update itself.
-
 <br clear="right">
 
 ## தமிழ்
