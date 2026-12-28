@@ -20,6 +20,12 @@
   <img src="media/banner.png" alt="Murugan blessing with six arms on top of a window, and flying on his peacock">
 </p>
 
+## Watch the trailer
+
+<p align="center">
+  <a href="https://github.com/sudeshkar/My-Murugan/releases/latest"><img src="media/trailer.webp" width="320" alt="Trailer: Murugan opens his eyes, walks on a window, rides his peacock, catches a mango, dances in the rain, drinks water, and blesses you with six arms"></a>
+</p>
+
 ## Install
 
 1. Download **Murugan-Desktop-Setup** from the [latest release](https://github.com/sudeshkar/My-Murugan/releases/latest).
