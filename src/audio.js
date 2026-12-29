@@ -11,7 +11,10 @@ function saveMuted(m) { try { localStorage.setItem(STORE, m ? '1' : '0'); } catc
 export function createAudio(options = {}) {
   let ctx = null, bus = null, wet = null, master = null, noise = null;
   let muted = loadMuted(), busyUntil = 0, idleTimer = 0;
-  const lastPlayed = {};
+  const lastPlayed = {}, lastStopped = {};
+  // Long pieces run through their own gain so that stop(name) can end them early.
+  const STOPPABLE = new Set(['newyear']), pieces = {};
+  let piece = null;
 
   function open() {
     if (ctx) return true;
@@ -64,11 +67,13 @@ export function createAudio(options = {}) {
   function osc(type, freq, t, dur, out) {
     const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
     o.connect(out); o.start(t); o.stop(t + dur + 0.05);
+    if (piece) piece.sources.push(o);
     return o;
   }
   function hiss(t, dur, out) {
     const n = ctx.createBufferSource(); n.buffer = noise; n.loop = true;
     n.connect(out); n.start(t, Math.random() * 1.5); n.stop(t + dur + 0.05);
+    if (piece) piece.sources.push(n);
     return n;
   }
   function filter(type, freq, q, out) {
@@ -285,6 +290,81 @@ export function createAudio(options = {}) {
       hiss(t, dur, filter('bandpass', 880, 1, swell(t, 0.25, 0.05, dur, 1, 0.3)));
       return dur;
     },
+    tick(t) {
+      // temple woodblock with a small bell inside it, one for each second
+      const v = rand(0.92, 1);
+      const w = osc('sine', 930, t, 0.09, env(t, 0.002, 0.65 * v, 0.09, 0.2)); w.frequency.exponentialRampToValueAtTime(880, t + 0.03);
+      osc('sine', 2330, t, 0.04, env(t, 0.002, 0.14 * v, 0.04));
+      hiss(t, 0.02, filter('bandpass', 2000, 1.2, env(t, 0.001, 0.2 * v, 0.02)));
+      osc('sine', 1174.7, t, 0.55, env(t, 0.004, 0.2 * v, 0.55, 0.5)); osc('sine', 1762, t, 0.35, env(t, 0.004, 0.045 * v, 0.35, 0.4));
+      return 0.6;
+    },
+    gift(t) {
+      // a light box touches down, its ribbon settles, something inside chimes
+      const o = osc('sine', 230, t, 0.3, env(t, 0.004, 0.42, 0.3, 0.15)); o.frequency.exponentialRampToValueAtTime(120, t + 0.09);
+      const b = osc('triangle', 460, t, 0.12, env(t, 0.003, 0.22, 0.12, 0.15)); b.frequency.exponentialRampToValueAtTime(330, t + 0.05);
+      hiss(t, 0.06, filter('bandpass', 900, 0.8, env(t, 0.002, 0.3, 0.06)));
+      for (let i = 0; i < 9; i++) {
+        const at = t + 0.07 + i * 0.045 + rand(0, 0.025);
+        hiss(at, 0.07, filter('bandpass', rand(2600, 4800), 1, env(at, 0.012, 0.13 * (1 - i / 12) * rand(0.6, 1), 0.07, 0.2)));
+      }
+      [1174.7, 1468.4, 1762].forEach((p, i) => { const at = t + 0.34 + i * 0.1; osc('sine', p, at, 1, env(at, 0.006, 0.1, 1, 0.6)); osc('sine', p * 2.003, at, 0.4, env(at, 0.005, 0.02, 0.4, 0.4)); });
+      return 1.6;
+    },
+    open(t) {
+      // the lid flies up and light pours out
+      const f = filter('bandpass', 700, 0.9, env(t, 0.03, 0.42, 0.8, 0.5));
+      f.frequency.setValueAtTime(700, t); f.frequency.exponentialRampToValueAtTime(4800, t + 0.3); f.frequency.exponentialRampToValueAtTime(1800, t + 0.8);
+      hiss(t, 0.8, f);
+      const o = osc('sine', 150, t, 0.4, env(t, 0.004, 0.34, 0.4, 0.3)); o.frequency.exponentialRampToValueAtTime(294, t + 0.16);
+      [587.3, 734.2, 881, 1174.7].forEach((p, i) => { const g = env(t, 0.006, 0.1 / (1 + i * 0.25), 1.7, 0.6); osc('sine', p, t, 1.7, g); osc('sine', p * 1.003, t, 1.7, g); });
+      [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2, 3, 10 / 3, 4].forEach((r, i) => { const at = t + 0.05 + i * 0.055; osc('sine', 1174.7 * r, at, 0.7, env(at, 0.005, 0.07 / (1 + i * 0.06), 0.7, 0.7)); });
+      for (let i = 0; i < 12; i++) { const at = t + 0.5 + i * 0.08 + rand(0, 0.05); osc('sine', 2349.3 * [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3][Math.floor(Math.random() * 5)], at, 0.35, env(at, 0.004, 0.035 * (1 - i / 14), 0.35, 0.7)); }
+      return 2;
+    },
+    newyear(t) {
+      // An original fanfare in Mohanam on D: a temple reed over its drone, barrel drum and bells. Sixteen beats and a long last note.
+      const beat = 0.5, Sa = 587.3, R = 9 / 8, G = 5 / 4, P = 3 / 2, D = 5 / 3;
+      const tune = [[P, 0.5], [D, 0.5], [2, 1], [2 * R, 0.5], [2, 0.5], [D, 1], [P, 0.5], [D, 0.5], [P, 0.5], [G, 0.5], [R, 0.5], [G, 0.5], [P, 1],
+        [D, 0.5], [2, 0.25], [2 * R, 0.25], [2 * G, 1], [2 * R, 0.5], [2, 0.5], [D, 0.5], [P, 0.5], [G, 0.5], [P, 0.25], [D, 0.25], [2, 0.5], [D, 0.5], [2, 0.5], [2 * G, 0.5], [2 * R, 1], [2, 3]];
+      const len = tune.reduce((s, n) => s + n[1], 0) * beat;
+
+      // reed: one unbroken breath through two formants, the pitch sliding from note to note
+      const out = swell(t, 0.05, 0.2, len, 0.9, 0.45), breath = ctx.createGain(); breath.gain.setValueAtTime(0.5, t);
+      const soft = filter('lowpass', 4200, 0.4, out);
+      breath.connect(filter('bandpass', 1150, 1.1, soft)); breath.connect(filter('bandpass', 2500, 2.2, soft));
+      const body = ctx.createGain(); body.gain.value = 0.3; breath.connect(body); body.connect(soft);
+      const vib = ctx.createGain(); vib.gain.setValueAtTime(0, t); osc('sine', 5.6, t, len, vib);
+      const reeds = [['sawtooth', -5, 0.42], ['sawtooth', 6, 0.34], ['triangle', 0, 0.3]].map(([type, cents, level]) => {
+        const l = ctx.createGain(); l.gain.value = level; l.connect(breath);
+        const o = osc(type, Sa * P * 0.94, t, len, l); o.detune.value = cents; vib.connect(o.detune); return o;
+      });
+      let at = t, from = Sa * P * 0.94;
+      for (const [r, beats] of tune) {
+        const d = beats * beat, f = Sa * r, slide = Math.min(0.07, d * 0.4);
+        for (const o of reeds) { o.frequency.setValueAtTime(from, at); o.frequency.exponentialRampToValueAtTime(f, at + slide); }
+        breath.gain.setValueAtTime(0.5, at); breath.gain.linearRampToValueAtTime(1, at + 0.035); breath.gain.linearRampToValueAtTime(0.8, at + d * 0.7); breath.gain.linearRampToValueAtTime(0.5, at + d);
+        vib.gain.setValueAtTime(0, at); if (d >= 0.45) vib.gain.linearRampToValueAtTime(d > 1 ? 24 : 15, at + d * 0.8);
+        from = f; at += d;
+      }
+      // drone
+      const drone = filter('lowpass', 1300, 0.5, swell(t, 0.3, 0.03, len, 1.1, 0.3));
+      for (const f of [Sa / 2, Sa / 2 * 1.003, Sa * 0.75]) osc('sawtooth', f, t, len, drone);
+
+      // barrel drum: L low, h high, b both, . rest; four strokes to a beat
+      const low = (x, v) => { const o = osc('sine', 220, x, 0.26, env(x, 0.003, 0.36 * v, 0.26, 0.1)); o.frequency.exponentialRampToValueAtTime(146.8, x + 0.05); osc('sine', 440, x, 0.1, env(x, 0.003, 0.13 * v, 0.1)); };
+      const high = (x, v) => { osc('triangle', 587.3 * rand(0.99, 1.01), x, 0.12, env(x, 0.002, 0.2 * v, 0.12, 0.15)); hiss(x, 0.04, filter('bandpass', rand(1700, 2300), 0.9, env(x, 0.002, 0.26 * v, 0.04, 0.1))); };
+      const strokes = 'b.hhL.h.b.hhLhhh' + 'b.hhL.h.b.hhLhLh' + 'b.hhL.hhb.hhLhhh' + 'b.hhLhhhbhhbhhbh' + 'b...............';
+      [...strokes].forEach((c, i) => {
+        if (c === '.') return;
+        const x = t + i * beat / 4 + (i ? rand(0, 0.006) : 0), v = (i % 4 === 0 ? 1 : i % 2 === 0 ? 0.72 : 0.55) * rand(0.9, 1);
+        if (c !== 'h') low(x, v); if (c !== 'L') high(x, v);
+      });
+      // small cymbals on the beat, bells at the start and the end
+      for (let i = 0; i < 16; i++) { const x = t + i * beat, d = i % 4 === 0 ? 0.5 : 0.12; osc('sine', 3524, x, d, env(x, 0.003, 0.035, d, 0.3)); osc('sine', 4699, x, d * 0.7, env(x, 0.003, 0.022, d * 0.7, 0.3)); }
+      for (const [x, v] of [[t, 0.7], [t + 16 * beat, 1]]) for (const [r, l, d] of [[1, 0.14, 2], [2, 0.1, 1.6], [2.5, 0.04, 1.1], [3, 0.035, 0.8]]) { const g = env(x, 0.004, l * v, d, 0.5); osc('sine', Sa * r - 0.6, x, d, g); osc('sine', Sa * r + 0.7, x, d, g); }
+      return Math.max(len, 16 * beat + 2);
+    },
   };
 
   function sleepWhenIdle() {
@@ -297,8 +377,26 @@ export function createAudio(options = {}) {
 
   function schedule(name) {
     const t = ctx.currentTime + 0.02;
-    busyUntil = Math.max(busyUntil, t + SOUNDS[name](t) + 1.6); // leave room for the reverb tail
+    if (!STOPPABLE.has(name)) { busyUntil = Math.max(busyUntil, t + SOUNDS[name](t) + 1.6); return; } // leave room for the reverb tail
+    fadeOut(name);
+    const dry = bus, send = wet, p = { sources: [], dry: ctx.createGain(), send: ctx.createGain() };
+    p.dry.connect(dry); p.send.connect(send);
+    piece = p; bus = p.dry; wet = p.send;
+    try { busyUntil = Math.max(busyUntil, t + SOUNDS[name](t) + 1.6); } finally { piece = null; bus = dry; wet = send; }
+    pieces[name] = p;
+    let left = p.sources.length;
+    for (const s of p.sources) s.onended = () => { if (--left) return; p.dry.disconnect(); p.send.disconnect(); if (pieces[name] === p) delete pieces[name]; };
   }
+
+  function fadeOut(name) {
+    const p = pieces[name]; if (!p) return;
+    delete pieces[name];
+    const now = ctx.currentTime;
+    for (const g of [p.dry, p.send]) { g.gain.setValueAtTime(1, now); g.gain.linearRampToValueAtTime(0, now + 0.2); }
+    for (const s of p.sources) s.stop(now + 0.22);
+  }
+  // Ends a long piece within 0.2 s. Harmless when it is not playing; short sounds simply ring out.
+  function stop(name) { lastStopped[name] = performance.now(); fadeOut(name); }
 
   function play(name) {
     if (muted || !Object.hasOwn(SOUNDS, name)) return;
@@ -310,13 +408,14 @@ export function createAudio(options = {}) {
     if (ctx.state === 'running') schedule(name);
     else ctx.resume().then(() => {
       // a blocked context can wake much later: drop stale sounds instead of playing them all at once
-      if (!muted && performance.now() - now < 600) schedule(name);
+      if (!muted && performance.now() - now < 600 && !(lastStopped[name] >= now)) schedule(name);
     }).catch(() => {});
     sleepWhenIdle();
   }
 
   return {
     play,
+    stop,
     setMuted(on) {
       muted = !!on; saveMuted(muted);
       if (master) master.gain.setTargetAtTime(muted ? 0 : LEVEL, ctx.currentTime, 0.03);

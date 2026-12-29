@@ -15,11 +15,11 @@ const TAU = PI * 2, STOP_TIME = 0.4;
 // Where the pair stand for each show: [murugan x, z, peacock x, z].
 export const SHOW_SPOTS = {
   kavadi: [-0.45, 0, 1.75, -0.7], deepam: [0, 0, 2.05, -0.9], fireworks: [-0.35, 0, 0.95, -0.2],
-  kite: [-1.15, 0, 0.35, -0.1], pongal: [-1.15, 0, 1.85, -0.5], surasamharam: [-0.75, 0, 0.75, -0.2],
+  kite: [-1.15, 0, 0.35, -0.1], pongal: [-1.15, 0, 1.85, -0.5], surasamharam: [-0.75, 0, 0.75, -0.2], countdown: [0.35, 0, 1.8, -0.4], newyear: [0.35, 0, 1.8, -0.4],
 };
 
 // Shows whose props reach into the usual place of the speech bubble want it at this height.
-export const BUBBLE_Y = { kavadi: 3.3, deepam: 3.45, pongal: 3.1 };
+export const BUBBLE_Y = { kavadi: 3.3, deepam: 3.45, pongal: 3.1, countdown: 2.4, newyear: 2.45 };
 
 // ---------- easing ----------
 const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
@@ -163,7 +163,7 @@ function atlas() {
   t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = true; return t;
 }
 
-const MAX = 1700, PARTS = 320, F = 18;
+const MAX = 1700, PARTS = 620, F = 18;
 function createSprites(scene) {
   const plane = new THREE.PlaneGeometry(1, 1), geo = new THREE.InstancedBufferGeometry();
   geo.index = plane.index; geo.setAttribute('position', plane.attributes.position); geo.setAttribute('uv', plane.attributes.uv);
@@ -214,7 +214,7 @@ function createSprites(scene) {
   };
 }
 const rgb = h => { const c = new THREE.Color().setStyle(h, THREE.LinearSRGBColorSpace); return [c.r, c.g, c.b]; };
-const WHITE = [1, 1, 1], AMBER = rgb('#ffa51f'), HONEY = rgb('#ffc93a'), PALE = rgb('#ffe694'), FIRE = rgb('#ff7a1c'), ROSE = rgb('#ff4f86'), CORAL = rgb('#ff7b3a'), LEAF = rgb('#25b562'), LIME = rgb('#8fd23c'), TEAL = rgb('#17b7c0'), ROYAL = rgb('#2a55d8'), RUBY = rgb('#ff3b4e'), VIOLET = rgb('#8a63e8'), DUSK = rgb('#6a5f96'), LILAC = rgb('#cdbcff'), MIST = rgb('#d9dae8'), MILK = rgb('#fff6df');
+const WHITE = [1, 1, 1], AMBER = rgb('#ffa51f'), HONEY = rgb('#ffc93a'), PALE = rgb('#ffe694'), FIRE = rgb('#ff7a1c'), ROSE = rgb('#ff4f86'), CORAL = rgb('#ff7b3a'), LEAF = rgb('#25b562'), LIME = rgb('#8fd23c'), TEAL = rgb('#17b7c0'), ROYAL = rgb('#2a55d8'), RUBY = rgb('#ff3b4e'), VIOLET = rgb('#8a63e8'), DUSK = rgb('#6a5f96'), WINE = rgb('#7c1022'), ASH = rgb('#a88a78'), LILAC = rgb('#cdbcff'), MIST = rgb('#d9dae8'), MILK = rgb('#fff6df');
 const PETALS = [rgb('#ffa21a'), rgb('#ff7d1f'), rgb('#ffd23c'), rgb('#f2486f')], SPARKS = [HONEY, AMBER, PALE, FIRE];
 const any = list => list[floor(Math.random() * list.length)];
 const handAt = (ctx, m, out) => ctx.handL ? ctx.handL.getWorldPosition(out) : out.set(m.x + 0.55, 1, 0.25);
@@ -377,13 +377,38 @@ function burstPoints(kind) { // [x, y, colour, size, chance]
   if (kind !== 'round') for (let i = 0, n = o.length; i < n; i++) { const p = o[i]; for (let j = 0; j < 2; j++) o.push([p[0] + (rnd() - 0.5) * 0.10, p[1] + (rnd() - 0.5) * 0.10, p[2], 0.42 + 0.25 * rnd(), rnd()]); }
   return o;
 }
+const makeShell = ([t0, t1, x0, x, y, s, kind]) => ({ t0, t1, x0, x, y, s, kind, big: kind === 'vel', pts: burstPoints(kind), hold: kind === 'vel' ? 3.2 : kind === 'round' ? 1.7 : 2.6, hue: kind === 'flower' ? ROSE : kind === 'feather' ? TEAL : AMBER });
+const rocketGeo = () => merge([rod(0.045, 0.045, 0.20, v => floor((v.y + 0.1) * 20 + 0.01) % 2 ? RED : C('#ffd24a'), 12, 8), place(paint(new THREE.ConeGeometry(0.062, 0.12, 12), C('#0f8a6a')), 0, 0.16, 0), place(rod(0.008, 0.008, 0.40, C('#c89a5a'), 5), 0.05, -0.20, 0)]);
+// A rocket waits a moment on the ground, then climbs. True while it flies; V3 is then its place.
+function climb(S, rockets, i, r, x0, t, k) {
+  const a = t - r.t0, d = r.t1 - r.t0, u = clamp01(a / d), rs = k * popIn(a, -0.7, -0.35) * (r.big ? 1.5 : 1.15);
+  if (a <= -0.7 || a >= d) { setInst(rockets, i, 0, 0, 0, 0, 0, 0, 0); return false; }
+  const h = 1 - (1 - u) ** 1.7, x = x0 + lerp(r.x0, r.x, h) + 0.05 * sin(u * 9) * u, y = 0.24 + (r.y - 0.24) * h;
+  setInst(rockets, i, x, y, -0.45, 0, t * 4, (r.x0 - r.x) * 0.12 - 0.05 * cos(u * 9), rs);
+  if (a > -0.25) { const f = 1 + 0.2 * flicker(t, i); S.put(FLAME, x, y - 0.09, -0.44, 0.15 * f, (0.22 + 0.25 * u) * f, PI, WHITE, k, 1); S.put(GLOW, x, y - 0.2, -0.46, 0.7, 0.7, 0, AMBER, 0.6 * k, 0.75); }
+  if (a <= 0) return false;
+  if (k === 1) S.emit(BEAD, x + rand(-0.02, 0.02), y - 0.25, -0.47, rand(-0.15, 0.15), rand(-0.7, -0.2), 0, 0.5, 1.2, 0.75, rand(0.05, 0.09), -0.6, any(SPARKS), 0.95);
+  return true;
+}
+function burst(S, r, cx, b, t, k, dt) { // b: seconds since it burst
+  const e = outCubic(clamp01(b / 0.75)), v = b / r.hold, fade = (1 - ramp(v, 0.55, 1)) * k, drop = 0.055 * b * b, flash = exp(-b * 7) * k, w = 3.0 * r.s * (0.6 + e), g = e * r.s;
+  S.put(GLOW, cx, r.y, -0.62, w, w, 0, r.hue, 0.42 * fade * (1 - v) + 0.3 * flash, 0.7); S.put(GLOW, cx, r.y, -0.41, 1.5 * r.s, 1.5 * r.s, 0, PALE, flash * 1.6, 0.8);
+  const reach = b < 0.95 ? (e - outCubic(clamp01((b - 0.13) / 0.75))) * r.s : 0; // how far a spark flew in the last moment: its trail
+  for (let j = 0; j < r.pts.length; j++) {
+    const p = r.pts[j], late = p[4], far = hypot(p[0], p[1]), fall = drop * (0.5 + 1.4 * late) * (p[3] < 0.7 ? 1.5 : 1), z = 0.108 * p[3] * sqrt(r.s) * (1 - 0.4 * v), x = cx + p[0] * g, y = r.y + p[1] * g - fall;
+    const glit = v < 0.42 ? 1 : 0.35 + 0.65 * abs(sin(t * 15 + late * 60)), tail = far * reach + 0.09 * v * (0.5 + late), dx = p[0] * reach, dy = p[1] * reach + 0.09 * v; // then it leans over and falls
+    S.put(STREAK, x - dx * 0.4, y - dy * 0.4 + 0.05 * v * late, -0.4, z * 3.4, z * 1.5 + tail * 1.7, tail > 0.02 ? atan2(dy, dx) - PI / 2 : 0, p[2], fade * glit, 1);
+    if (p[3] > 0.7) S.put(BEAD, x, y, -0.39, z * 0.72, z * 0.72, 0, b < 0.5 ? PALE : p[2], fade * glit, 1); else if (v > 0.4 && glit > 0.9) S.put(STAR, x, y, -0.39, 0.10, 0.10, late * 6, PALE, fade, 0.95);
+  }
+  if (k === 1 && b > 0.8 && Math.random() < dt * 34) { const p = any(r.pts); S.emit(STAR, cx + p[0] * r.s, r.y + p[1] * r.s - drop, -0.38, 0, -0.2, 0, 0.5, 1, 0.8, 0.12, -0.3, p[2], 0.95, 2); }
+}
 function buildFireworks(root, S) {
   const R = [ // launch, burst, from x, to x, y, size, kind
     [2.3, 3.4, 1.2, 1.3, 3.85, 0.98, 'feather'], [4.0, 4.8, -1.7, -1.75, 3.55, 0.62, 'round'], [4.7, 5.8, 1.6, 1.45, 3.95, 1.0, 'flower'], [6.4, 7.2, -1.6, -1.55, 3.95, 0.72, 'round'], [7.3, 8.1, 2.3, 2.35, 3.5, 0.62, 'round'], [7.9, 8.7, -0.95, -0.9, 4.45, 0.6, 'round'],
     [9.0, 10.3, 1.15, 1.2, 3.85, 1.16, 'vel'], [10.3, 11.1, -1.7, -1.75, 3.7, 0.62, 'round'], [10.7, 11.5, 2.5, 2.5, 3.0, 0.55, 'round'],
-  ].map(([t0, t1, x0, x, y, s, kind]) => ({ t0, t1, x0, x, y, s, kind, big: kind === 'vel', pts: burstPoints(kind), hold: kind === 'vel' ? 3.2 : kind === 'round' ? 1.7 : 2.6, hue: kind === 'flower' ? ROSE : kind === 'feather' ? TEAL : AMBER }));
+  ].map(makeShell);
   const stick = mesh(merge([place(rod(0.010, 0.010, 0.34, C('#8d8f9c'), 6), 0, 0.10, 0), place(rod(0.019, 0.017, 0.22, C('#5d5560'), 7), 0, 0.36, 0)]), solid({ metalness: 0.3 }));
-  const rockets = instanced(merge([rod(0.045, 0.045, 0.20, v => floor((v.y + 0.1) * 20 + 0.01) % 2 ? RED : C('#ffd24a'), 12, 8), place(paint(new THREE.ConeGeometry(0.062, 0.12, 12), C('#0f8a6a')), 0, 0.16, 0), place(rod(0.008, 0.008, 0.40, C('#c89a5a'), 5), 0.05, -0.20, 0)]), solid(), R.length); root.add(stick, rockets);
+  const rockets = instanced(rocketGeo(), solid(), R.length); root.add(stick, rockets);
   const hand = new THREE.Vector3(), events = [[0.9, 'sparkler']]; for (const r of R) events.push([r.t0, 'launch'], [r.t1, r.big ? 'finale' : 'burst']); events.sort((a, b) => a[0] - b[0]);
   return {
     dur: 14.2, events, poses: [[0.25, 'sparkler'], [10.3, 'marvel'], [12.6, 'sparkler'], [13.2, null]],
@@ -398,25 +423,10 @@ function buildFireworks(root, S) {
       }
       let busy = false;
       for (let i = 0; i < R.length; i++) {
-        const r = R[i], a = t - r.t0, d = r.t1 - r.t0, u = clamp01(a / d), rs = k * popIn(a, -0.7, -0.35) * (r.big ? 1.5 : 1.15);
-        if (a > -0.7 && a < d) { // it waits a moment on the ground, then climbs
-          const h = 1 - (1 - u) ** 1.7, x = m.x + lerp(r.x0, r.x, h) + 0.05 * sin(u * 9) * u, y = 0.24 + (r.y - 0.24) * h;
-          setInst(rockets, i, x, y, -0.45, 0, t * 4, (r.x0 - r.x) * 0.12 - 0.05 * cos(u * 9), rs);
-          if (a > -0.25) { const f = 1 + 0.2 * flicker(t, i); S.put(FLAME, x, y - 0.09, -0.44, 0.15 * f, (0.22 + 0.25 * u) * f, PI, WHITE, k, 1); S.put(GLOW, x, y - 0.2, -0.46, 0.7, 0.7, 0, AMBER, 0.6 * k, 0.75); }
-          if (a > 0) { if (k === 1) S.emit(BEAD, x + rand(-0.02, 0.02), y - 0.25, -0.47, rand(-0.15, 0.15), rand(-0.7, -0.2), 0, 0.5, 1.2, 0.75, rand(0.05, 0.09), -0.6, any(SPARKS), 0.95); busy = true; target.set(x, y, 0.5); }
-        } else setInst(rockets, i, 0, 0, 0, 0, 0, 0, 0);
+        const r = R[i]; if (climb(S, rockets, i, r, m.x, t, k)) { busy = true; target.copy(V3).setZ(0.5); }
         const b = t - r.t1; if (b < 0 || b > r.hold) continue;
         busy = true; target.set(m.x + r.x, r.y, 0.5);
-        const cx = m.x + r.x, e = outCubic(clamp01(b / 0.75)), v = b / r.hold, fade = (1 - ramp(v, 0.55, 1)) * k, drop = 0.055 * b * b, flash = exp(-b * 7) * k, w = 3.0 * r.s * (0.6 + e), g = e * r.s;
-        S.put(GLOW, cx, r.y, -0.62, w, w, 0, r.hue, 0.42 * fade * (1 - v) + 0.3 * flash, 0.7); S.put(GLOW, cx, r.y, -0.41, 1.5 * r.s, 1.5 * r.s, 0, PALE, flash * 1.6, 0.8);
-        const reach = b < 0.95 ? (e - outCubic(clamp01((b - 0.13) / 0.75))) * r.s : 0; // how far a spark flew in the last moment: its trail
-        for (let j = 0; j < r.pts.length; j++) {
-          const p = r.pts[j], late = p[4], far = hypot(p[0], p[1]), fall = drop * (0.5 + 1.4 * late) * (p[3] < 0.7 ? 1.5 : 1), z = 0.108 * p[3] * sqrt(r.s) * (1 - 0.4 * v), x = cx + p[0] * g, y = r.y + p[1] * g - fall;
-          const glit = v < 0.42 ? 1 : 0.35 + 0.65 * abs(sin(t * 15 + late * 60)), tail = far * reach + 0.09 * v * (0.5 + late), dx = p[0] * reach, dy = p[1] * reach + 0.09 * v; // then it leans over and falls
-          S.put(STREAK, x - dx * 0.4, y - dy * 0.4 + 0.05 * v * late, -0.4, z * 3.4, z * 1.5 + tail * 1.7, tail > 0.02 ? atan2(dy, dx) - PI / 2 : 0, p[2], fade * glit, 1);
-          if (p[3] > 0.7) S.put(BEAD, x, y, -0.39, z * 0.72, z * 0.72, 0, b < 0.5 ? PALE : p[2], fade * glit, 1); else if (v > 0.4 && glit > 0.9) S.put(STAR, x, y, -0.39, 0.10, 0.10, late * 6, PALE, fade, 0.95);
-        }
-        if (k === 1 && b > 0.8 && Math.random() < dt * 34) { const p = any(r.pts); S.emit(STAR, cx + p[0] * r.s, r.y + p[1] * r.s - drop, -0.38, 0, -0.2, 0, 0.5, 1, 0.8, 0.12, -0.3, p[2], 0.95, 2); }
+        burst(S, r, m.x + r.x, b, t, k, dt);
       }
       rockets.instanceMatrix.needsUpdate = true; if (!busy) target.set(t < 2 ? tx : m.x + 0.4, t < 2 ? ty + 0.7 : 3.0, 1);
     },
@@ -611,13 +621,191 @@ function buildVictory(root, S) {
   };
 }
 
+// ============================================================ golden digits
+// Every digit is a few strokes in a box 0.6 wide and 1 high, turned into rounded gold on a dark red backing.
+const arcPts = (cx, cy, rx, ry, from, to, n = 18) => [...Array(n + 1)].map((_, i) => { const a = lerp(from, to, i / n) * PI / 180; return [cx + cos(a) * rx, cy + sin(a) * ry]; });
+const SIX = [[[0.47, 1], [0.23, 0.80], [0.07, 0.54], [0.02, 0.29]], arcPts(0.30, 0.29, 0.28, 0.29, 180, 540, 28)];
+const GLYPH = [
+  [arcPts(0.30, 0.50, 0.28, 0.50, 90, 450, 32)], [[[0.10, 0.76], [0.34, 1]], [[0.34, 1], [0.34, 0]], [[0.12, 0], [0.56, 0]]],
+  [arcPts(0.30, 0.72, 0.26, 0.28, 170, -38), [[0.505, 0.548], [0.04, 0]], [[0.04, 0], [0.58, 0]]], [arcPts(0.28, 0.76, 0.25, 0.24, 150, -90), arcPts(0.28, 0.26, 0.29, 0.26, 90, -150)],
+  [[[0.44, 1], [0.02, 0.30]], [[0.02, 0.30], [0.62, 0.30]], [[0.44, 1], [0.44, 0]]], [[[0.53, 1], [0.13, 1]], [[0.13, 1], [0.092, 0.563]], arcPts(0.29, 0.33, 0.28, 0.33, 135, -150, 24)],
+  SIX, [[[0.03, 1], [0.58, 1]], [[0.58, 1], [0.38, 0.55], [0.24, 0]]], [arcPts(0.30, 0.76, 0.23, 0.24, -90, 270, 26), arcPts(0.30, 0.26, 0.28, 0.26, 90, 450, 28)], SIX.map(s => s.map(([x, y]) => [0.6 - x, 1 - y])),
+];
+const digitCache = [];
+function digit(d) { // { geo, path: x, y of evenly spaced points along the strokes }, centred on x
+  if (digitCache[d]) return digitCache[d]; const parts = [], path = [], lit = C('#ffd34e'), deep = C('#ee9a12'), wine = C('#7c1022');
+  for (const s of GLYPH[d]) {
+    const curve = new THREE.CatmullRomCurve3(s.map(p => new THREE.Vector3(p[0] - 0.3, p[1], 0))), seg = s.length === 2 ? 6 : max(14, s.length), n = max(1, Math.round(curve.getLength() / 0.112));
+    for (const [r, flat, z, col] of [[0.132, 0.42, -0.045, wine], [0.084, 0.75, 0, v => mix(deep, lit, v.y * 1.1)]]) {
+      parts.push(paint(new THREE.TubeGeometry(curve, seg, r, 9).scale(1, 1, flat).translate(0, 0, z), col));
+      for (const p of [s[0], s[s.length - 1]]) parts.push(paint(new THREE.SphereGeometry(r, 12, 8).scale(1, 1, flat).translate(p[0] - 0.3, p[1], z), col));
+    }
+    for (let i = 0; i <= n; i++) { const p = curve.getPointAt(i / n); if (!path.some(q => hypot(q[0] - p.x, q[1] - p.y) < 0.075)) path.push([p.x, p.y]); }
+  }
+  return digitCache[d] = { geo: merge(parts), path };
+}
+const goldMat = () => solid({ metalness: 0.32, roughness: 0.3, emissive: 0x3a2000, emissiveIntensity: 0.6 });
+const CONFETTI = [ROSE, TEAL, HONEY, LEAF, ROYAL, FIRE, VIOLET];
+
+// ============================================================ countdown
+const ZX = -0.35, ZY = 4.12; // middle of the digits, from where he stands
+function zeroLight(S, x, y, u, k) { // the light of the new year; it outlives the countdown and lights the gift's arrival
+  const f = ramp(u, 0, 0.08) * exp(-u * 1.9) * k, e = outCubic(clamp01(u / 1.1)); if (f < 0.01) return;
+  S.put(GLOW, x, y, -0.62, 4.0 + 2.6 * e, 4.0 + 2.2 * e, 0, AMBER, f * 1.2, 0.8); S.put(RAYS, x, y, -0.6, 4.4 + 2 * e, 4.4 + 2 * e, u * 0.5, HONEY, f * 1.3, 0.8);
+  S.put(GLOW, x, y, 0.3, 1.6 + 2.2 * e, 1.6 + 2.2 * e, 0, PALE, f * 1.7, 0.85); S.put(EDGE, x, y, 0.28, 0.6 + 5 * e, 0.6 + 5 * e, 0, HONEY, (1 - e) * 1.3 * k, 0.9);
+}
+function buildCountdown(root, S) {
+  const H = 1.30, mat = goldMat(), show = [0, 1].map(() => mesh(digit(1).geo, mat)), NF = 48, flowers = instanced(marigoldGeo(0.082), solid({ roughness: 0.75 }), NF); root.add(...show, flowers);
+  for (let d = 0; d < 10; d++) digit(d); for (let i = 0; i < NF; i++) flowers.setColorAt(i, COL.set(i % 2 ? 0xffffff : 0xffe2a0));
+  const events = [...Array(10)].map((_, i) => [i, 'tick']); events.push([10, 'zero']);
+  const poses = [[0, 'hope']]; for (let i = 0; i < 10; i++) poses.push([i + 0.02, i < 7 ? 'beat' : 'eager'], [i + 0.42, i < 7 ? 'hope' : 'beat']); poses.push([10, 'eager']);
+  let last = -1, zero = false;
+  return {
+    dur: 10.25, live: true, events, poses, reset() { last = -1; zero = false; }, afterglow(m) { return { x: m.x + ZX, y: ZY, u: 0.25, k: 1 }; },
+    frame(t, dt, k, ctx, m, target, since) {
+      const x = m.x + ZX, i = min(9, floor(t)), n = 10 - i, f = t - i, rise = i / 9, over = t >= 10, fresh = since > 0.1 || t < 0.2;
+      const land = clamp01(f / 0.20), big = 1 + 0.22 * ramp(i, 5, 9), pop = (1 + 0.72 / big ** 3 * (1 - land) ** 2 - 0.13 * sin(PI * clamp01((f - 0.18) / 0.26))) * (1 - 0.75 * ramp(f, 0.88, 1.0)) * clamp01(since / 0.15 + (t < 0.2 ? 1 : 0)), s = over ? 0 : k * pop * big * clamp01(f / 0.05 + 0.25);
+      if (i !== last && !over) { // the digit lands: sparks and petals fly from it
+        last = i; if (n < 4) ctx.peacock?.play?.('hop');
+        if (fresh) for (let j = 0; j < 16 + 10 * rise; j++) { const a = rand(0, TAU), v = rand(0.9, 1.9); S.emit(j % 3 ? PETAL : STAR, x + cos(a) * 0.5, ZY + sin(a) * 0.55, -0.2, cos(a) * v, sin(a) * v, 0, j % 3 ? 0.9 : 0.3, 1.5, j % 3 ? 2.0 : 0.9, rand(0.10, 0.17), 0, j % 3 ? any(PETALS) : any(SPARKS), 1, rand(-3, 3)); }
+      }
+      let q = 0; const two = n === 10, h = H * s * (two ? 0.86 : 1), tilt = 0.05 * sin(t * PI) * (1 - land * 0.4);
+      for (let j = 0; j < 2; j++) {
+        const o = show[j]; o.visible = s > 0.01 && (j === 0 || two); if (!o.visible) continue; const D = digit(two ? 1 - j : n), dx = two ? (j ? 0.47 : -0.40) * h : 0; o.geometry = D.geo;
+        o.position.set(x + dx, ZY - h / 2, 0); o.scale.setScalar(h); o.rotation.set(0, 0, tilt);
+        for (const p of D.path) if (q < NF) { const px = p[0] * h, py = p[1] * h; setInst(flowers, q++, x + dx + px * cos(tilt) - py * sin(tilt), ZY - h / 2 + px * sin(tilt) + py * cos(tilt), 0.075 * h + 0.03, 0, 0, q * 1.9 + 0.3 * sin(t * 3 + q), h * 0.74); }
+      }
+      for (let j = q; j < NF; j++) setInst(flowers, j, 0, 0, 0, 0, 0, 0, 0); flowers.instanceMatrix.needsUpdate = true;
+      // a wheel of ten lamps round the digit: one goes out every second, and a light runs round once a second
+      const on = k * clamp01(since / 0.4) * (over ? 0 : 1), R = 1.13;
+      if (on > 0) {
+        const beat = exp(-f * 6), wave = 2 * R * (0.8 + 0.6 * outCubic(f)); S.put(GLOW, x, ZY, -0.62, 3.4 + 0.8 * rise, 3.4 + 0.8 * rise, 0, AMBER, (0.40 + 0.25 * rise + 0.45 * beat) * on, 0.78); S.put(RAYS, x, ZY, -0.6, 3.9 + 0.9 * rise, 3.9 + 0.9 * rise, t * 0.2, HONEY, (0.25 + 0.5 * rise + 0.5 * beat) * on, 0.8); S.put(EDGE, x, ZY, -0.55, wave, wave, 0, HONEY, (1 - f) ** 2 * on, 0.9);
+        for (let j = 0; j < 10; j++) { const a = PI / 2 - (j + 0.5) / 10 * TAU, lit = j > i ? 1 : j === i ? 1 - ramp(f, 0.6, 1) : 0, X = x + cos(a) * R, Y = ZY + sin(a) * R; S.put(BEAD, X, Y, -0.3, 0.19, 0.19, 0, WINE, on, 1); S.put(BEAD, X, Y, -0.29, 0.13, 0.13, 0, lit > 0.5 ? HONEY : ASH, on, 1); if (lit > 0) { S.put(GLOW, X, Y, -0.28, 0.5, 0.5, 0, AMBER, 0.8 * lit * on, 0.8); S.put(FLAME, X, Y + 0.03, -0.27, 0.12 * lit, 0.22 * lit * (1 + 0.12 * flicker(t, j)), 0, WHITE, on, 1); } }
+        for (let j = 0; j < 12; j++) { const a = PI / 2 - (f - j * 0.016) * TAU; S.put(BEAD, x + cos(a) * R, ZY + sin(a) * R, -0.26, 0.12 - j * 0.008, 0.12 - j * 0.008, 0, j < 3 ? PALE : AMBER, on * (1 - j / 12), 1); }
+      }
+      if (over) { zeroLight(S, x, ZY, t - 10, k); if (!zero) { zero = true; ctx.peacock?.play?.('call'); for (let j = 0; j < 90; j++) { const a = j / 90 * TAU, v = rand(1.0, 3.6); S.emit(j % 3 === 0 ? STAR : j % 3 === 1 ? BEAD : PETAL, x, ZY, -0.1, cos(a) * v, sin(a) * v, 0, 0.7, 1.4, rand(1.2, 2.6), rand(0.08, 0.19), -0.2, j % 3 === 2 ? any(CONFETTI) : any(SPARKS), 1, rand(-3, 3)); } } }
+      target.set(x + (n % 2 ? 0.22 : -0.22), ZY - 0.6, 1);
+    },
+  };
+}
+
+// ============================================================ the new year's gift
+function buildNewYear(root, S) {
+  // The melody starts with 'open' at two beats a second; its last long note is 8 s later, when the year stands complete.
+  const OPEN = 4.5, YEAR = OPEN + 8, FIN = YEAR + 5.5, FADE = YEAR + 6.2, VEL = YEAR + 7, END = 22.6, A = 0.36, TALL = 0.62, FORM = i => YEAR - 1.5 + i * 0.5; // each digit is complete on a beat
+  const g = new THREE.Group(), lidG = new THREE.Group(); root.add(g); g.add(lidG);
+  /* the box: silk walls with a woven border, a marigold ribbon, a lid with a silk bow */
+  const silk = canvasTexture(256, 256, (q, w) => {
+    q.fillStyle = '#43229c'; q.fillRect(0, 0, w, w); for (let i = 0; i < 64; i++) { q.fillStyle = i % 2 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.08)'; q.fillRect(0, i * 4, w, 2); }
+    q.strokeStyle = '#ffc93a'; q.lineWidth = 16; q.strokeRect(8, 8, w - 16, w - 16); q.strokeStyle = '#c8203a'; q.lineWidth = 12; q.strokeRect(24, 24, w - 48, w - 48); q.strokeStyle = '#ffd869'; q.lineWidth = 4; q.strokeRect(34, 34, w - 68, w - 68);
+    for (let i = 0; i < 3; i++) for (const x of [78, 178]) { q.save(); q.translate(x, 70 + i * 58); for (let j = 0; j < 8; j++) { q.rotate(PI / 4); q.fillStyle = j % 2 ? '#ffd869' : '#ff8f2e'; q.beginPath(); q.ellipse(0, -11, 4.5, 10, 0, 0, TAU); q.fill(); } q.fillStyle = '#fff3c4'; q.beginPath(); q.arc(0, 0, 5, 0, TAU); q.fill(); q.restore(); }
+  });
+  const walls = instanced(new THREE.BoxGeometry(A * 2, TALL, 0.03).translate(0, TALL / 2, 0), new THREE.MeshStandardMaterial({ map: silk, roughness: 0.42, emissive: 0xffffff, emissiveMap: silk, emissiveIntensity: 0.12 }), 4);
+  const PER = 6, ribbon = instanced(marigoldGeo(0.066), solid({ roughness: 0.8 }), 4 * PER), violet = C('#4d28ad'), lace = C('#ffcb3f'), crimson = C('#d3203c'), lidParts = [paint(new THREE.BoxGeometry(A * 2 + 0.09, 0.13, A * 2 + 0.09), violet)];
+  for (const y of [-0.055, 0.058]) for (let i = 0; i < 4; i++) lidParts.push(place(place(rod(0.017, 0.017, A * 2 + 0.10, lace, 7), 0, y, A + 0.045, 0, 0, PI / 2), 0, 0, 0, 0, i * PI / 2));
+  for (let i = -3; i < 4; i++) if (i) lidParts.push(place(marigoldGeo(0.058), i * 0.115, 0.085, 0), place(marigoldGeo(0.058), 0, 0.085, i * 0.115));
+  for (const s of [-1, 1]) lidParts.push(place(marigoldGeo(0.062), 0, 0, s * (A + 0.05)), place(marigoldGeo(0.062), s * (A + 0.05), 0, 0));
+  for (const s of [-1, 1]) lidParts.push(place(paint(sculpt(new THREE.TorusGeometry(0.115, 0.036, 8, 22), v => { v.x *= 1.35; v.z *= 2.0; }), v => abs(v.z) > 0.045 ? lace : crimson), s * 0.155, 0.21, 0.02, 0, s * 0.25, s * 0.45), place(sculpt(paint(new THREE.PlaneGeometry(0.10, 0.30, 2, 6), v => abs(v.x) > 0.04 ? lace : crimson), v => { v.x += 0.25 * s * (0.15 - v.y); v.z += 0.06 * sin(v.y * 16); }), s * 0.10, 0.06, A * 0.72, -0.9, 0, 0));
+  lidParts.push(place(marigoldGeo(0.10), 0, 0.17, 0.03)); const lid = mesh(merge(lidParts), solid({ roughness: 0.5, side: THREE.DoubleSide })); lidG.add(lid); g.add(walls, ribbon);
+  /* the gift itself: a golden-hearted lotus that opens where the box stood */
+  const petal = sculpt(paint(new THREE.PlaneGeometry(1, 1, 6, 9), v => { const u = v.y + 0.5; return u < 0.35 ? mix(C('#ffe7a0'), C('#ffb3cf'), u / 0.35) : mix(C('#ffb3cf'), C('#e8307c'), (u - 0.35) / 0.6); }), v => { const u = v.y + 0.5, x = v.x * 2; v.set(x * 0.155 * sin(PI * min(1, 0.10 + u * 0.90)) ** 0.75, u * 0.56, 0.10 * x * x * sin(PI * u) + 0.12 * u * u); });
+  const lotus = instanced(petal, solid({ side: THREE.DoubleSide, roughness: 0.45, emissive: 0x5a2030, emissiveIntensity: 0.45 }), 26), heart = mesh(merge([lathe([[0.001, 0], [0.07, 0.01], [0.13, 0.12], [0.125, 0.15], [0.001, 0.145]], C('#ffcf45'), 18), ...[...Array(9)].map((_, i) => place(ball(0.018, C('#e08a1c'), 7, 5), i ? cos(i / 8 * TAU) * 0.08 : 0, 0.15, i ? sin(i / 8 * TAU) * 0.08 : 0))]), solid({ roughness: 0.4, emissive: 0x7a5000, emissiveIntensity: 0.6 })); root.add(lotus, heart);
+  const NP = 9, plumes = instanced(featherGeo(0.62, WIDE.peacock), featherMat(peacockFeather()), NP); root.add(plumes);
+  const gold = goldMat(), figures = [0, 1, 2, 3].map(() => mesh(digit(2).geo, gold)); root.add(...figures);
+  /* fireworks from the lotus and the ground, bursting on the beat: launch, burst, from x, to x, y, size, kind; x from the middle of the window */
+  const R = [[6.0, 7.0, -1.0, -1.45, 3.95, 0.88, 'flower'], [7.0, 8.0, 2.2, 1.5, 3.95, 0.92, 'feather'], [7.7, 8.5, -1.0, 0.0, 4.45, 0.66, 'round'], [8.2, 9.0, -2.3, -2.0, 3.55, 0.60, 'round'], [8.7, 9.5, 2.4, 2.1, 3.65, 0.62, 'round'], [9.2, 10.0, -2.3, -1.8, 3.0, 0.50, 'round'], [13.7, 14.5, 2.45, 2.35, 3.0, 0.42, 'round'], [15.2, 16.0, -2.4, -2.35, 3.0, 0.42, 'round'], [VEL - 1, VEL, 0, 0, 4.28, 0.84, 'vel']].map(makeShell);
+  const rockets = instanced(rocketGeo(), solid(), R.length); root.add(rockets);
+  const events = [[1.0, 'gift'], [OPEN, 'open'], [YEAR, 'year'], [FIN, 'finale']]; for (const r of R) { if (!r.big) events.push([r.t0, 'launch']); events.push([r.t1, 'burst']); } events.sort((a, b) => a[0] - b[0]);
+  const DH = 1.16, GAP = 0.98, DY = 4.0, rnd = seeded(23), SP = [], E2 = new THREE.Euler(0, 0, 0, 'YXZ'), W = new THREE.Matrix4(), L = new THREE.Matrix4();
+  const FL = [...Array(NP)].map((_, i) => ({ vx: [-1.5, -1.0, -0.55, -0.15, 0.3, 0.8, 1.4, 2.1, 2.7][i], up: 2.3 + rnd() * 1.3, z: -0.55 - rnd() * 0.3, p: rnd() * TAU, s: 0.8 + rnd() * 0.35 }));
+  let opened = false, landed = false, sung = false, formed = false, spray = 0, rain = 0;
+  return {
+    dur: END + 1.2, events, poses: [[0.15, 'hope'], [3.1, 'aim'], [3.98, 'tap'], [4.85, 'delight'], [6.4, 'hope'], [10.4, 'delight'], [YEAR + 0.6, 'grace'], [FIN, 'pray'], [END - 0.1, null]],
+    reset(ctx) {
+      opened = landed = sung = formed = false; SP.length = 0; const y = String(Math.trunc(ctx.year) || new Date().getFullYear()).padStart(4, '0').slice(-4);
+      for (let i = 0; i < 4; i++) { const D = digit(+y[i]), X = (i - 1.5) * GAP; figures[i].geometry = D.geo; for (const p of D.path) SP.push([X + p[0] * DH, DY + p[1] * DH, i, rnd(), rnd() * 2 - 1]); }
+    },
+    frame(t, dt, k, ctx, m, target) {
+      const c = m.x + ZX, bx = c - 1.0, bz = -0.15, o = t - OPEN, out = 1 - ramp(t, END, END + 1);
+      /* arrival out of the light, landing, and a gift that cannot wait */
+      if (t < 1.4) { const f = span(t, 0, 0.25, 0.7, 1.4) * k; S.put(GLOW, c, ZY, -0.5, 2.6, 2.6, 0, AMBER, f * 0.8, 0.8); S.put(RAYS, c, ZY, -0.48, 3.0, 3.0, t * 0.4, HONEY, f * 0.8, 0.8); }
+      const fall = clamp01((t - 0.25) / 0.75), y = t < 1 ? (ZY - 0.4) * (1 - fall * fall) : 0.20 * sin(PI * clamp01((t - 1) / 0.36)) + 0.07 * sin(PI * clamp01((t - 1.36) / 0.24)), hit = t < 1 ? -0.12 * fall : exp(-(t - 1) * 9);
+      const eager = t > 1.7 && t < OPEN ? (0.35 + 0.65 * ramp(t, 1.7, 4.4)) * sqrt(max(0, sin((t - 1.7) * 3.6))) : 0, there = k * popIn(t, 0.02, 0.45), swell = t < OPEN ? 0.05 * ramp(t, 3.4, OPEN) * (1 + sin(t * 30) * 0.3) : 0.10 * exp(-o * 5);
+      g.visible = there > 0.005 && o < 1.5; g.position.set(lerp(c, bx, ramp(t, 0.15, 1.0)), y + 0.05 * eager * abs(sin(t * 19)), bz); g.rotation.set(0, 0.42 + 0.9 * (1 - ramp(t, 0.2, 1.0)), 0.085 * eager * sin(t * 25) + 0.20 * sin(t * 6) * (1 - fall)); g.scale.set(there * (1 + 0.22 * hit + swell), there * (1 - 0.26 * hit + swell), there * (1 + 0.22 * hit + swell));
+      if (t >= 1 && !landed) { landed = true; for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; S.emit(i % 2 ? STAR : PETAL, bx + cos(a) * 0.4, 0.10, bz + 0.3, cos(a) * 1.0, rand(0.5, 1.1), 0, 1.4, 1.2, 1.2, rand(0.09, 0.15), 0, i % 2 ? any(SPARKS) : any(PETALS), 1, 2); } }
+      if (g.visible) {
+        const drop = clamp01(o / 0.55), open = 1.55 * (1 - (1 - drop) ** 2 * cos(drop * 5)), away = max(0.001, 1 - ramp(o, 0.4, 1.0)), lift = max(0, o);
+        for (let i = 0; i < 4; i++) {
+          W.makeRotationY(i * PI / 2).multiply(L.makeTranslation(0, 0, A)).multiply(L.makeRotationX(open)).multiply(L.makeScale(away, away, 1)); walls.setMatrixAt(i, W);
+          for (let j = 0; j < PER; j++) ribbon.setMatrixAt(i * PER + j, M1.multiplyMatrices(W, L.makeTranslation(0, 0.05 + j * 0.105, 0.035)));
+        }
+        walls.instanceMatrix.needsUpdate = ribbon.instanceMatrix.needsUpdate = true;
+        lidG.visible = o < 1.15; lidG.position.set(-0.55 * lift, TALL + 0.05 + 0.02 * eager * abs(sin(t * 25)) + 3.6 * lift - 1.7 * lift * lift, -0.35 * lift); lidG.rotation.set(-2.2 * lift, lift * 1.5, 4.2 * lift + 0.04 * eager * sin(t * 25 + 1)); lidG.scale.setScalar(max(0.001, 1 - ramp(o, 0.45, 1.15)));
+        const seam = ramp(t, 1.8, 4.4) * (1 - ramp(o, 0, 0.3)) * k * (0.7 + 0.3 * eager); S.put(GLOW, bx, 0.66 + y, -0.55, 2.4 * seam + 0.4, 2.2 * seam + 0.4, 0, AMBER, seam * 0.9, 0.8); S.put(RAYS, bx, 0.66 + y, -0.5, 2.9 * seam, 2.9 * seam, t * 0.5, HONEY, seam * 0.9, 0.8);
+        if (k === 1 && o < 0 && seam > 0.15 && Math.random() < dt * 22 * seam) S.emit(STAR, bx + rand(-0.4, 0.4), 0.68, bz + 0.42, rand(-0.25, 0.25), rand(0.4, 1.0), 0, 0.2, 0.8, 0.9, rand(0.08, 0.15), -0.4, any(SPARKS), 0.95, 2);
+      }
+      /* the vel's point gathers light and touches the lid */
+      if (t > 3.2 && t < 5.2 && ctx.velTip) { const f = span(t, 3.2, 4.1, 4.6, 5.1) * k; ctx.velTip.getWorldPosition(V1); S.put(GLOW, V1.x, V1.y, V1.z + 0.12, 1.1 * f, 1.1 * f, 0, AMBER, 0.8 * f, 0.8); S.put(STAR, V1.x, V1.y, V1.z + 0.14, 0.5 * f, 0.5 * f, t * 4, PALE, f, 0.95); }
+      if (o >= 0 && !opened) {
+        opened = true;
+        for (let i = 0; i < 150; i++) { const a = rand(0.15, PI - 0.15), v = rand(1.2, 4.6), z = i % 4; S.emit(z === 0 ? STAR : z === 1 ? BEAD : PETAL, bx + rand(-0.2, 0.2), 0.55, z === 0 ? 0.4 : -0.35, cos(a) * v * 0.85, sin(a) * v, 0, z > 1 ? 1.0 : 1.4, z > 1 ? 1.05 : 0.8, z > 1 ? rand(2.4, 3.8) : rand(0.9, 1.7), z > 1 ? rand(0.10, 0.17) : rand(0.07, 0.19), 0, z === 2 ? any(PETALS) : z === 3 ? any(CONFETTI) : any(SPARKS), 1, rand(-4, 4)); }
+      }
+      if (o > 0 && o < 2.6) { const f = exp(-o * 2.6) * k, e = outCubic(clamp01(o)); S.put(GLOW, bx, 0.75, -0.6, 3.6 + e, 3.6 + e, 0, AMBER, f * 1.3, 0.8); S.put(RAYS, bx, 0.75, -0.58, 4.2 + 1.5 * e, 4.2 + 1.5 * e, o * 0.5, HONEY, f * 1.4, 0.8); S.put(GLOW, bx, 0.6, 0.55, 1.8, 1.8, 0, PALE, exp(-o * 6) * 1.6 * k, 0.85); S.put(EDGE, bx, 0.7, -0.5, 4.4 * e, 4.4 * e, 0, HONEY, (1 - e) * 1.2 * k, 0.9); }
+      /* the lotus */
+      const bloom = ramp(o, 0.25, 1.9) * (1 - 0.8 * ramp(t, END - 0.1, END + 0.9)), ls = o < 0 ? 0 : k * popIn(o, 0.05, 0.8) * out * 1.12, breath = 0.03 * sin(t * 1.7); lotus.visible = heart.visible = ls > 0.005;
+      if (lotus.visible) {
+        for (let i = 0; i < 26; i++) { const ring = i < 6 ? 0 : i < 15 ? 1 : 2, a = i / (ring ? ring === 1 ? 9 : 11 : 6) * TAU + ring * 0.33, tilt = lerp(0.10, ring ? ring === 1 ? 0.86 : 1.22 : 0.42, bloom) + breath, z = ls * (ring ? 1.01 : 0.84); Q1.setFromEuler(E2.set(tilt, a, 0)); lotus.setMatrixAt(i, M1.compose(V3.set(bx + sin(a) * 0.05 * ls, 0.08 * ls, bz + cos(a) * 0.05 * ls), Q1, S1.set(z, z, z))); }
+        lotus.instanceMatrix.needsUpdate = true; heart.position.set(bx, 0.07 * ls, bz); heart.scale.setScalar(ls);
+        const shine = ls * (0.75 + 0.15 * flicker(t * 0.5, 3)); S.put(GLOW, bx, 0.32, -0.45, 2.3, 1.7, 0, AMBER, 0.75 * shine, 0.78); S.put(GLOW, bx, 0.30, 0.42, 0.75, 0.75, 0, PALE, 0.7 * shine, 0.8);
+        const force = t < 9.4 ? 0.5 : t < 12.3 ? 1 : 0.4; // the fountain of light
+        if (k === 1 && t < END - 0.4 && (spray += dt * 34 * force) > 1) { spray = 0; S.emit(Math.random() < 0.5 ? BEAD : STAR, bx + rand(-0.06, 0.06), 0.35, 0.1, rand(-0.45, 0.45), rand(1.3, 2.6) * (0.6 + 0.4 * force), 0, 1.5, 0.4, rand(0.9, 1.6), rand(0.06, 0.13), -0.5, any(SPARKS), 0.95, 2); }
+      }
+      /* peacock feathers thrown from the box, rocking down */
+      plumes.visible = o > 0 && o < 6.8; if (plumes.visible) { for (let i = 0; i < NP; i++) { const f = FL[i], q = o - 0.03 * i, b = max(0, q), s = k * popIn(q, 0, 0.35) * (1 - ramp(q, 4.6 + i * 0.12, 5.4 + i * 0.12)) * f.s, sw = sin(b * 2.4 + f.p) * min(1, b); setInst(plumes, i, bx + f.vx * (1 - exp(-1.3 * b)) + 0.16 * sw, 0.6 + f.up * (1 - exp(-2.2 * b)) - 0.36 * max(0, b - 0.4), f.z, 0.3 * sw, 0.4 * sin(b * 1.8 + i), -f.vx * 0.5 * exp(-b) + 0.75 * sw - (i - 4) * 0.12, max(0, s)); } plumes.instanceMatrix.needsUpdate = true; }
+      /* fireworks */
+      let look = false;
+      for (let i = 0; i < R.length; i++) {
+        const r = R[i], x = c + r.x; if (r.big) setInst(rockets, i, 0, 0, 0, 0, 0, 0, 0); else if (climb(S, rockets, i, r, c, t, k)) { look = true; target.copy(V3).setZ(0.5); }
+        const b = t - r.t1; if (b < 0 || b > r.hold) continue; look = true; target.set(x, r.y, 0.5); burst(S, r, x, b, t, k, dt);
+      }
+      rockets.instanceMatrix.needsUpdate = true;
+      /* sparks climb from the lotus and write the year, digit by digit */
+      if (t > 9.3 && t < YEAR + 0.6) for (let i = 0; i < SP.length; i++) {
+        const p = SP[i], F0 = FORM(p[2]), u = ramp(t, F0 - 1.6 + p[3] * 0.4, F0 - 0.45 + p[3] * 0.25); if (u <= 0) continue; const w = 1 - u, X1 = c + p[0], mx = c + p[4] * 2.3, my = 2.5 + p[3], x = w * w * bx + 2 * w * u * mx + u * u * X1, Y = w * w * 0.4 + 2 * w * u * my + u * u * p[1], a = k * min(1, u * 12) * (1 - ramp(t, F0 - 0.1, F0 + 0.35));
+        const vx = 2 * w * (mx - bx) + 2 * u * (X1 - mx), vy = 2 * w * (my - 0.4) + 2 * u * (p[1] - my); S.put(STREAK, x, Y, 0.16, 0.34, 0.13 + 1.7 * u * w, atan2(vy, vx) - PI / 2, i % 3 ? HONEY : AMBER, a, 1); S.put(BEAD, x, Y, 0.17, 0.085, 0.085, 0, PALE, a, 1); if (i % 4 === 0) S.put(GLOW, x, Y, 0.15, 0.42, 0.42, 0, AMBER, a * 0.8, 0.8);
+      }
+      /* and at the end they fly together into the golden vel */
+      if (t > FADE - 0.05 && t < VEL + 0.1) for (let i = 0; i < SP.length; i++) { const p = SP[i], u = clamp01((t - FADE - p[3] * 0.2) / 0.6) ** 2.2, a = k * ramp(t, FADE - 0.05, FADE + 0.15) * (1 - ramp(t, VEL - 0.02, VEL + 0.1)), an = u * 1.6, dx = p[0] * (1 - u), dy = (p[1] - 4.28) * (1 - u), x = c + dx * cos(an) - dy * sin(an), Y = 4.28 + dx * sin(an) + dy * cos(an); S.put(BEAD, x, Y, 0.16, 0.11, 0.11, 0, i % 3 ? HONEY : PALE, a, 1); if (i % 3 === 0) S.put(GLOW, x, Y, 0.15, 0.4, 0.4, 0, AMBER, a * 0.8, 0.8); }
+      const held = span(t, FORM(0), YEAR, FADE, FADE + 0.4) * k, peak = t > YEAR - 0.1 ? exp(-max(0, t - YEAR) * 1.6) * ramp(t, YEAR - 0.1, YEAR) * k : 0, my = DY + 0.58;
+      S.put(GLOW, c, my, -0.75, 5.4 + peak, 2.7 + peak, 0, AMBER, held * (0.60 + 0.08 * sin(t * 2)) + peak * 0.6, 0.72); S.put(RAYS, c, my, -0.74, 5.2 + peak, 3.4 + 1.6 * peak, 0, HONEY, held * 0.55 + peak, 0.8);
+      if (t >= YEAR && !formed) { formed = true; for (let j = 0; j < 70; j++) { const a = j / 70 * TAU; S.emit(j % 3 ? STAR : BEAD, c + cos(a) * 1.9, my + sin(a) * 0.7, -0.3, cos(a) * rand(0.4, 1.5), sin(a) * rand(0.4, 1.3), 0, 0.5, 1.2, rand(1.0, 2.0), rand(0.09, 0.20), -0.3, any(SPARKS), 0.95, 2); } }
+      for (let i = 0; i < 4; i++) {
+        const f = figures[i], t0 = FORM(i) - 0.35, s = k * popIn(t, t0, t0 + 0.42) * (1 - ramp(t, FADE + i * 0.05, FADE + 0.32 + i * 0.05)); f.visible = s > 0.01; if (!f.visible) continue;
+        const h = DH * s, bob = 0.025 * sin(t * 1.9 + i * 0.8); f.scale.setScalar(h); f.position.set(c + (i - 1.5) * GAP, DY + (DH - h) / 2 + bob, 0); f.rotation.set(0, 0.10 * sin(t * 1.3 - i * 0.5), 0);
+        const b = t - FORM(i); if (b > -0.15 && b < 1) S.put(GLOW, f.position.x, my, 0.2, 1.5, 1.7, 0, PALE, 0.75 * k * ramp(b, -0.15, 0) * exp(-max(0, b) * 5), 0.8);
+        if (b >= 0 && b - dt < 0 && k === 1) for (let j = 0; j < 12; j++) { const a = j / 12 * TAU; S.emit(STAR, f.position.x + cos(a) * 0.4, my + sin(a) * 0.6, 0.2, cos(a) * 0.9, sin(a) * 0.9, 0, 0.5, 1.5, 0.9, rand(0.12, 0.2), -0.4, any(SPARKS), 0.95, 2); }
+      }
+      if (held > 0) { // little lights run along the strokes, and a gleam crosses the whole year now and then
+        const sweep = ((t - YEAR + 3.4) * 1.55 % 3.4) * 2.2 - 2.9;
+        for (let i = 0; i < SP.length; i++) { const p = SP[i], lit = k * ramp(t, FORM(p[2]), FORM(p[2]) + 0.4) * (1 - ramp(t, FADE, FADE + 0.2)), y1 = p[1] + 0.025 * sin(t * 1.9 + p[2] * 0.8), on = 0.5 + 0.5 * sin(t * 6 - i * 0.9), shine = max(0, 1 - abs(p[0] + (p[1] - DY) * 0.5 - sweep) * 3.2), z = 0.050 + 0.030 * on; S.put(BEAD, c + p[0], y1, 0.12, z, z, 0, PALE, lit * (0.45 + 0.55 * on), 1); if (shine > 0) S.put(STAR, c + p[0], y1, 0.14, 0.34 * shine, 0.34 * shine, 0.4, MILK, lit * shine, 0.95); }
+        if (k === 1 && held > 0.9 && Math.random() < dt * 9) { const p = any(SP); S.emit(STAR, c + p[0], p[1], 0.18, 0, rand(-0.25, 0.05), 0, 0.15, 0.6, 1.3, rand(0.12, 0.22), -0.4, any(SPARKS), 0.95, 1.5); }
+      }
+      /* finale: a shower of petals, and a quiet halo behind his folded hands */
+      if (t >= FIN && !sung) { sung = true; ctx.peacock?.play?.('call'); }
+      const calm = span(t, FIN - 0.1, FIN + 1.0, END - 0.6, END + 0.7) * k; S.put(GLOW, m.x, 1.55, -0.9, 3.6, 3.8, 0, AMBER, calm * 0.75, 0.75); S.put(RAYS, m.x, 1.6, -0.88, 3.7, 3.7, t * 0.18, HONEY, calm * 0.8, 0.8);
+      if (k === 1 && t > FIN && t < 21.6 && (rain += dt * 46) > 1) { rain = 0; const x = c + rand(-2.7, 2.7); S.emit(PETAL, x, 5.6, abs(x - m.x) > 0.75 && Math.random() < 0.5 ? 0.6 : -0.7, rand(-0.12, 0.12), rand(-1.3, -0.6), 0, 0.55, 0.35, 3.4, rand(0.11, 0.17), 0, any(PETALS), 1, rand(-3, 3)); }
+      if (t < 1) target.set(g.position.x, g.position.y + 0.5, 1); else if (t < 5) target.set(bx, 0.9, 1); else if (t > YEAR + 1.4) target.set(m.x - 0.15 * sin(t), 2.0, 2); else if (t > 10.3) target.set(c, 4.0, 1); else if (!look) target.set(bx, 1.0, 1);
+    },
+  };
+}
+
 // ============================================================ runner
-const BUILD = { kavadi: buildKavadi, deepam: buildDeepam, fireworks: buildFireworks, kite: buildKite, pongal: buildPongal, surasamharam: buildVictory };
-export const SHOWS = Object.keys(BUILD);
+const BUILD = { kavadi: buildKavadi, deepam: buildDeepam, fireworks: buildFireworks, kite: buildKite, pongal: buildPongal, surasamharam: buildVictory, countdown: buildCountdown, newyear: buildNewYear };
+export const SHOWS = Object.keys(BUILD).filter(k => k !== 'countdown' && k !== 'newyear');
 
 export function createShows(scene) {
   const acts = {}, focus = new THREE.Vector3(), where = new THREE.Vector3();
-  let S = null, current = null, held = null; // held: the murugan who is posing for the current show
+  let S = null, current = null, held = null, glow = null; // held: the murugan who is posing for the current show
 
   function get(kind) {
     if (acts[kind]) return acts[kind];
@@ -626,20 +814,29 @@ export function createShows(scene) {
     return acts[kind] = { kind, root, ...BUILD[kind](root, S), t: 0, k: 1, next: 0, nextPose: 0, on: false, stopping: false, ctx: null, queued: null, target: new THREE.Vector3(), cold: true };
   }
   const release = () => { if (held) { held.setPose?.(null); held = null; } };
-  function begin(a, ctx) { a.t = 0; a.k = 1; a.next = a.nextPose = 0; a.on = true; a.stopping = false; a.cold = true; a.ctx = ctx; a.queued = null; a.reset?.(); }
+  function begin(a, ctx) {
+    a.t = 0; a.k = 1; a.next = a.nextPose = 0; a.on = true; a.stopping = false; a.cold = true; a.ctx = ctx; a.queued = null; a.reset?.(ctx);
+    if (!a.live) return; // a show tied to the clock can be joined late: what is already past is not announced
+    a.from = a.t = min(max(+ctx.elapsed || 0, 0), a.dur - 0.25); a.began = performance.now(); while (a.next < a.events.length && a.events[a.next][0] < a.from - 0.35) a.next++;
+  }
   function finish(a) {
     a.on = false; a.root.visible = false; if (a.queued) return begin(a, a.queued);
-    const ctx = a.ctx, own = current === a; a.ctx = null; if (own) { release(); current = null; ctx.onEvent?.('done'); }
+    const ctx = a.ctx, own = current === a; a.ctx = null; if (own) { glow = a.afterglow?.(where) || null; release(); current = null; ctx.onEvent?.('done'); }
   }
   function step(a, dt) {
     a.t += dt;
+    if (a.live && !a.stopping) { // keep to the real clock even when frames are slow; ctx.simulated is for previews
+      if (!a.ctx.simulated) a.t = max(a.t, a.from + (performance.now() - a.began) / 1000);
+      while (a.next + 1 < a.events.length && a.t >= a.events[a.next + 1][0]) a.next++; // after a long pause only the newest counts
+      if (a.t >= a.dur && a.next < a.events.length) { const name = a.events[a.next++][1]; if (current === a) a.ctx.onEvent?.(name); if (!a.on || a.stopping) return; }
+    }
     if (a.stopping) { a.k = max(0, a.k - dt / STOP_TIME); if (a.k === 0) return finish(a); } else if (a.t >= a.dur) return finish(a);
     const mu = a.ctx.murugan; if (mu?.group) mu.group.getWorldPosition(where); else where.set(-0.35, 0, 0);
     if (!a.stopping && mu) {
       while (a.nextPose < a.poses.length && a.t >= a.poses[a.nextPose][0]) { held = mu; mu.setPose?.(a.poses[a.nextPose++][1]); }
       a.act?.(a.t, dt, mu, a.ctx, where);
     }
-    a.frame(a.t, dt, a.k * a.k * (3 - 2 * a.k), a.ctx, where, a.target); a.root.visible = true;
+    a.frame(a.t, dt, a.k * a.k * (3 - 2 * a.k), a.ctx, where, a.target, a.live ? a.t - a.from : a.t); a.root.visible = true;
     if (current === a) { if (a.cold) focus.copy(a.target); else focus.lerp(a.target, 1 - exp(-dt * 6)); a.cold = false; }
     while (!a.stopping && a.on && a.next < a.events.length && a.t >= a.events[a.next][0]) { const name = a.events[a.next++][1]; if (current === a) a.ctx.onEvent?.(name); }
   }
@@ -657,11 +854,12 @@ export function createShows(scene) {
       await Promise.all([renderer.compileAsync(root, camera, scene), renderer.compileAsync(S.mesh, camera, scene)]);
     },
     // The caller has moved on: he is let go at once, the props fade over 0.4 s, no late 'done' arrives.
-    stop() { release(); if (current) { current.stopping = true; current.queued = null; current = null; } },
+    stop() { release(); if (glow) glow.off = true; if (current) { current.stopping = true; current.queued = null; current = null; } },
     update(dt) {
       if (!S) return; dt = min(max(dt, 0), 0.05); S.begin();
       for (const kind in acts) if (acts[kind].on) step(acts[kind], dt);
-      S.step(dt, current ? 1 : 4); S.end();
+      if (glow) { glow.u += dt; if (glow.off) glow.k -= dt / STOP_TIME; if (glow.u > 3 || glow.k <= 0) glow = null; else zeroLight(S, glow.x, glow.y, glow.u, glow.k); }
+      S.step(dt, current || glow && !glow.off ? 1 : 4); S.end();
     },
   };
 }

@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld('desktop', {
   // Sent about every two seconds while he is being drawn, and when drawing fails.
   alive: () => ipcRenderer.send('alive'),
   trouble: (what) => ipcRenderer.send('trouble', String(what)),
+  celebrated: (year) => ipcRenderer.send('celebrated', Number(year)),
   showMenu: () => ipcRenderer.send('show-menu'),
   // The page owns the sound setting; it reports it at start and after each change.
   reportMuted: (muted) => ipcRenderer.send('report-muted', Boolean(muted)),

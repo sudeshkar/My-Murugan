@@ -45,6 +45,14 @@ const EN = {
   pongalDone: ['Pongalo Pongal, {n}!', 'It boiled over, {n}! May your joy overflow too.'],
   surasamharam: ['Vel Vel! Vetrivel!', 'A dark cloud, {n}? My vel is ready!', 'Do not be afraid, {n}. Watch my vel shine!'],
   surasamharamDone: ['Vetrivel! What is there to fear now, {n}?', 'Look, {n}! Even the dark became a feather.'],
+  countdown: ['Count with me, {n}! The new year is almost here!', 'Ten seconds, {n}! Ready to count with me?'],
+  newyear: ['A gift for you, {n}! Shall we open it?', 'Look, {n}! I kept a surprise for you.', 'This one is only for you, {n}. Watch!'],
+  newyearYear: ['Happy New Year {y}, {n}!', 'Welcome, {y}! Happy New Year, {n}!', '{y} is here, {n}! Happy New Year!'],
+  newyearDone: [
+    'Good health to you, {n}, all through the year.', 'Be brave this year, {n}. I walk beside you.',
+    'May all your work succeed this year, {n}. Vetrivel!', 'My vel will guard you all year, {n}. Be happy!',
+  ],
+  newyearHello: ['Happy New Year, {n}! I am here with you.', 'Vanakkam, {n}! A bright new year to you.', 'A new year, {n}! Let us begin with a smile.'],
 };
 // He speaks to the user as a loving elder, so Tamil uses the close form of "you".
 const TA = {
@@ -92,6 +100,14 @@ const TA = {
   pongalDone: ['பொங்கலோ பொங்கல், {n}!', 'பொங்கிவிட்டது, {n}! உன் மகிழ்ச்சியும் பொங்கட்டும்.'],
   surasamharam: ['வேல் வேல்! வெற்றிவேல்!', 'கருமேகமா, {n}? என் வேல் இருக்கிறது!', 'பயப்படாதே, {n}. என் வேலின் ஒளியைப் பார்!'],
   surasamharamDone: ['வெற்றிவேல்! இனி பயம் எதற்கு, {n}?', 'பார், {n}! இருளும் மயிலிறகாக மாறிவிட்டது.'],
+  countdown: ['என்னுடன் சேர்ந்து எண்ணு, {n}! புத்தாண்டு வருகிறது!', 'இன்னும் பத்து நொடி, {n}! எண்ணத் தயாரா?'],
+  newyear: ['உனக்காக ஒரு பரிசு, {n}! திறக்கலாமா?', 'இங்கே பார், {n}! உனக்கு ஓர் ஆச்சரியம்!', 'இது உனக்கே உனக்கு, {n}. திறக்கிறேன், பார்!'],
+  newyearYear: ['இனிய {y} புத்தாண்டு வாழ்த்துகள், {n}!', 'வருக, {y}! இனிய புத்தாண்டு வாழ்த்துகள், {n}!', '{y} பிறந்துவிட்டது, {n}! இனிய புத்தாண்டு வாழ்த்துகள்!'],
+  newyearDone: [
+    'ஆண்டு முழுவதும் நலமாக இரு, {n}.', 'இந்த ஆண்டும் துணிவாக இரு, {n}. நான் உன்னுடன் இருக்கிறேன்.',
+    'உன் முயற்சிகள் எல்லாம் வெல்லட்டும், {n}! வெற்றிவேல்!', 'ஆண்டு முழுவதும் என் வேல் உனக்குத் துணை, {n}.',
+  ],
+  newyearHello: ['இனிய புத்தாண்டு வாழ்த்துகள், {n}!', 'வணக்கம், {n}! இந்தப் புத்தாண்டு இனிதாக அமையட்டும்.', 'புத்தாண்டு வந்துவிட்டது, {n}! புன்னகையுடன் தொடங்கு!'],
 };
 export const LINES = { en: EN, ta: TA };
 

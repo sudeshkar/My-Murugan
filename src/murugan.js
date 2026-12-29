@@ -82,6 +82,7 @@ export function createMurugan() {
     const [c, f0, n0] = info.open_R.map(a => V(...a)), R = mat(V(...f).normalize(), V(...n)).multiply(mat(f0, n0).transpose()), at = V(...p).add(GRIP0.clone().sub(c).applyMatrix4(R));
     return H(at.toArray(), F0R.clone().applyMatrix4(R).toArray(), N0R.clone().applyMatrix4(R).toArray(), e);
   };
+  const tilted = (p, along, f, e) => { const v = V(...along).normalize(), F = V(...f).addScaledVector(v, -v.dot(V(...f))).normalize(); return H(p, F.toArray(), V().crossVectors(v, F).toArray(), e); };
   const f0L = F0L.toArray(), n0L = N0L.toArray(), LH = info.palm, held = (x, y, z, e) => H([x, y, z], f0L, n0L, e);
   const P = {
     rest: H([0.415, 0.555, 0.095], [0.26, -0.94, 0.22], [-0.92, -0.24, 0.30], [0.4, 0, -1]), swing: H([0.415, 0.560, 0.050], [0.26, -0.95, 0.14], [-0.94, -0.24, 0.22], [0.4, 0, -1]),
@@ -106,6 +107,7 @@ export function createMurugan() {
     stringUp: H([0.500, 1.240, 0.200], [0.30, 0.95, 0.10], [-0.90, 0.30, 0.2], [0.8, -0.6, -0.1]),
     // right hand
     poleR: H([-0.470, 1.035, -0.010], [-0.10, 1, -0.10], [0, 0.10, 1], [-0.6, -0.9, -0.3]),
+    tapR: tilted([-0.560, 0.800, 0.330], [-0.97, 0.08, -0.12], [0.05, 0.30, 0.95], [-0.7, -0.9, -0.1]), // the vel leans over to his right
     cast: openR([-0.420, 1.130, 0.330], [0.35, 0.80, 0.45], [0.20, -0.45, 0.85], [-0.8, -0.7, 0]),
     reachR: openR([-0.560, 1.060, 0.260], [-0.45, 0.85, 0.25], [0.30, 0.0, 0.95], [-0.7, -0.8, 0]),
     anjaliR: openR([-0.004, 0.880, 0.270], [-0.07, 1, 0.12], [1, 0, 0], [-0.9, -0.8, 0.1]),
@@ -136,6 +138,12 @@ export function createMurugan() {
     watch() { hand('R', 'reachR'); tar[I.palmR] = 1; tar[I.raise] = 1; tar[I.joy] = 0.8; tar[I.open] = 0.2; },
     welcome() { hand('R', 'reachR'); hand('L', 'catchUp'); tar[I.palmR] = tar[I.palmL] = 1; tar[I.raise] = 1; tar[I.glow] = 0.8; tar[I.joy] = 0.9; tar[I.open] = 0.2; },
     keepsake() { hand('L', 'sparkL'); tar[I.palmL] = 0; tar[I.joy] = 1; tar[I.open] = 0.35; tar[I.hRoll] = -0.07; tar[I.hYaw] += 0.08; tar[I.lift] = 0.4; tar[I.glow] = 0.4; },
+    hope() { hand('L', 'keep'); tar[I.palmL] = 1; tar[I.joy] = 0.75; tar[I.open] = 0.12; tar[I.hPitch] -= 0.03; tar[I.lift] = 0.3; },
+    beat() { hand('L', 'danceA'); tar[I.palmL] = 1; tar[I.joy] = 1; tar[I.open] = 0.5; tar[I.hPitch] -= 0.05; tar[I.lift] = 1.6; tar[I.hRoll] = 0.05; },
+    eager() { hand('L', 'cheer'); hand('R', 'holdUp'); tar[I.palmL] = 1; tar[I.raise] = 1; tar[I.joy] = 1; tar[I.open] = 0.8; tar[I.perk] = 1; tar[I.lift] = 2.6; tar[I.glow] = 0.6; tar[I.hPitch] -= 0.05; },
+    delight() { hand('L', 'cheer'); hand('R', 'holdUp'); tar[I.palmL] = 1; tar[I.raise] = 1; tar[I.joy] = 1; tar[I.open] = 0.6; tar[I.perk] = 0.8; tar[I.lift] = 0.8 + 0.6 * Math.sin(clock * 7); tar[I.hPitch] -= 0.03; },
+    tap() { hand('R', 'tapR'); hand('L', 'keep'); tar[I.palmL] = 1; tar[I.raise] = 1; tar[I.glow] = 1; tar[I.joy] = 0.85; tar[I.open] = 0.2; tar[I.yaw] -= 0.12; tar[I.pitch] = 0.05; },
+    grace() { hand('L', 'bless'); tar[I.palmL] = 1; tar[I.blessing] = 0.6; tar[I.joy] = 0.85; tar[I.glow] = 0.45; tar[I.pitch] = 0.02; tar[I.open] = 0.1; },
     // sitting on the edge of the swing, legs hanging; the group stands at the top of the plank
     swing() { tar[I.perch] = 1; hand('L', 'knee'); tar[I.palmL] = 1; tar[I.joy] = 0.75; tar[I.open] = 0.1; tar[I.hRoll] = 0.10 * Math.sin(clock * TAU / 6); tar[I.pitch] = -0.02; },
   };

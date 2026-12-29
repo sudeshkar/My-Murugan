@@ -52,7 +52,7 @@ addEventListener('resize', resize); resize();
 let name = '', lang = 'en', talk = true, quiet = false, bubbleUntil = 0;
 function say(kind, force = false) {
   if (!talk && !force) return;
-  const text = pick(kind, name, lang); if (!text) return;
+  const text = pick(kind, name, lang).replaceAll('{y}', year); if (!text) return;
   bubble.textContent = text; bubble.lang = lang; bubble.classList.add('on');
   bubbleUntil = state.time + 2.8 + text.length * 0.055;
 }
@@ -105,6 +105,7 @@ function stage(dt) {
 }
 
 function endActivity() {
+  if (act === 'newyear') audio.stop?.('newyear');
   if (props.active) props.stop();
   if (shows.active) shows.stop();
   if (swinging) leaveSwing();
@@ -117,22 +118,24 @@ function endActivity() {
 }
 
 const SHOWS = ['kavadi', 'deepam', 'fireworks', 'kite', 'pongal', 'surasamharam'];
+const FESTIVE = ['countdown', 'newyear'];   // New Year: ten seconds to midnight, then the gift
+let year = new Date().getFullYear(), counted = 0, giftWanted = false, festive = false, dozing = false;
 const PROP_KINDS = new Set(['mango', 'butterfly', 'rooster', 'rain', 'feed', 'water']);
 let run = 0;                    // counts activities, so a late start never lands in the next one
 // Builds a show before it is needed, so that it opens without a stutter.
 const ready = kind => Promise.resolve(shows.prepare?.(kind, renderer, camera)).catch(e => console.warn('prepare', e));
 function startActivity(kind) {
   if (dragging) return;
-  wake(); endActivity(); act = kind; run++; say(kind, kind === 'water');   // the reminder is its own setting, so it speaks even with talk off
+  wake(); endActivity(); act = kind; run++; if (kind !== 'countdown') say(kind, kind === 'water');   // the reminder is its own setting, so it speaks even with talk off
   if (PROP_KINDS.has(kind)) {
     if (kind === 'rain') { setMode('dance', 14); openFan(13); after(1.7, () => audio.play('rain')); }
     props.start(kind, { handL: murugan.handL, velTip: murugan.velTip, mouth, onEvent: onProp });
     after(22, endActivity);     // safety net if a prop never reports 'done'
-  } else if (SHOWS.includes(kind)) {
+  } else if (SHOWS.includes(kind) || FESTIVE.includes(kind)) {
     const mine = run; openFan();
-    ready(kind).then(() => { if (act === kind && run === mine) shows.start(kind, { murugan, peacock, handL: murugan.handL, velTip: murugan.velTip, mouth, onEvent: e => onShow(kind, e) }); });
+    ready(kind).then(() => { if (act === kind && run === mine) shows.start(kind, { murugan, peacock, handL: murugan.handL, velTip: murugan.velTip, mouth, year, elapsed: kind === 'countdown' ? (performance.now() - counted) / 1000 : 0, onEvent: e => onShow(kind, e) }); });
     if (kind === 'kite') for (const t of [0.4, 3.9, 7.4]) after(t, () => audio.play('wind'));
-    after(26, endActivity);
+    after(kind === 'newyear' ? 32 : 26, endActivity);
   } else if (kind === 'meditate') {
     meditating = true; murugan.setMeditate(true); audio.play('bell');
     for (const t of [1.5, 5, 8.5]) after(t, () => vfx.burst('om', headPos()));
@@ -150,14 +153,22 @@ function startActivity(kind) {
 const SHOW_SOUNDS = {
   on: 'conch', step: 'drum', spin: 'anklet', off: 'chime', kolam: 'chime', lamp: 'lamp', bright: 'bell', sparkler: 'chime', launch: 'rocket', burst: 'burst', finale: 'bell',
   up: 'flutter', loop: 'chime', fire: 'lamp', bubble: 'boil', boil: 'bell', gather: 'thunder', throw: 'vel', strike: 'strike', transform: 'chime', return: 'bell',
+  tick: 'tick', zero: 'bell', gift: 'gift', open: 'open',
 };
 const SHOW_ENDS = new Set(['off', 'bright', 'finale', 'loop', 'boil', 'transform']);   // the moment he speaks again
 function onShow(kind, e) {
   if (act !== kind) return;
-  if (e === 'done') return endActivity();
+  if (e === 'done') {
+    if (kind === 'countdown') return startActivity('newyear');
+    endActivity();
+    if (kind === 'newyear' && dozing) { dozing = false; away = true; setMode('sleep'); }
+    return;
+  }
+  if (e === 'year') { say('newyearYear'); audio.play('bell'); vfx.burst('petals', headPos()); desktop?.celebrated?.(year); }
+  if (kind === 'newyear' && e === 'open') audio.play('newyear');
   if (SHOW_SOUNDS[e]) audio.play(SHOW_SOUNDS[e]);
   if (kind === 'kavadi' && e === 'step') audio.play('anklet');
-  if (e === 'finale') audio.play('burst');
+  if (e === 'finale' && kind === 'fireworks') audio.play('burst');
   if (SHOW_ENDS.has(e)) say(`${kind}Done`);
 }
 function onProp(e) {
@@ -377,7 +388,7 @@ function stepRoute(dt) {
 const IDLE_POOL = ['mango', 'butterfly', 'rooster', 'rain', 'feed', 'meditate', 'veldrill', 'dance', 'fly', 'race', ...SHOWS];
 let lastAct = '', upcoming = '', bag = [];
 // Every activity gets its turn before one repeats.
-const nextFromPool = () => { if (!bag.length) bag = [...IDLE_POOL].sort(() => Math.random() - 0.5); return bag.pop(); };
+const nextFromPool = () => { if (!bag.length) bag = [...IDLE_POOL, ...(festive ? ['newyear'] : [])].sort(() => Math.random() - 0.5); return bag.pop(); };
 function direct() {
   const t = state.time;
   for (let i = timers.length - 1; i >= 0; i--) if (timers[i] && t >= timers[i].at) timers.splice(i, 1)[0].fn();
@@ -388,6 +399,7 @@ function direct() {
   if (blessWanted && !route && ground) beginBless();
   if (blessing && t > blessDeadline) endActivity();
   if (waterWanted && !act && !route) { waterWanted = false; startActivity('water'); }
+  if (giftWanted && !act && !route && ground) { giftWanted = false; startActivity('newyear'); }
   if (away) return;
   if (t - workStart > 3000 && !route && !blessing) { workStart = t; if (quiet || !talk) say('rest'); else care('rest'); }
   if (!act && !quiet && !upcoming && t > nextAct - 6) {
@@ -411,6 +423,18 @@ function command(c) {
   else if (c === 'water') waterWanted = true;   // waits until he has finished what he is doing
   else if (c.startsWith('lang:')) lang = c.slice(5);
   else if (c === 'updated') updated = true;
+  else if (/^(ready|soon|countdown|newyear|festive):/.test(c)) {
+    const [kind, y, s] = c.split(':'); if (+y) year = +y;
+    if (kind === 'festive') festive = +y > 0;
+    else if (kind === 'newyear') { giftWanted = true; ready('newyear'); }
+    else if (!dragging) {
+      // Just before midnight he comes down and waits. If he was asleep, he goes back to sleep afterwards.
+      dozing = dozing || away; wake();
+      if (kind === 'ready') { endActivity(); nextAct = nextTalk = state.time + 90; ready('countdown').then(() => ready('newyear')); }
+      else if (kind === 'soon') { endActivity(); nextAct = nextTalk = state.time + 90; murugan.play('wave'); say('countdown'); }
+      else { counted = performance.now() - s * 1000; startActivity('countdown'); }
+    }
+  }
   else if (c === 'returned') returned = true;
   else if (c === 'mute') { audio.setMuted(!audio.muted); desktop?.reportMuted?.(audio.muted); }
   else if (c === 'quiet:on') { quiet = true; if (act) endActivity(); }
@@ -419,6 +443,7 @@ function command(c) {
   else if (c === 'talk:off') { talk = false; bubble.classList.remove('on'); }
   else if (c === 'away') { endActivity(); say('away'); away = true; setMode('sleep'); }
   else if (c === 'back') {
+    dozing = false;
     if (!away) return;
     away = false; workStart = state.time;
     if (quiet || !talk) { setMode('idle'); murugan.play('wave'); say('back'); } else care('back');
@@ -508,7 +533,7 @@ function step(now) {
 (async () => {
   try { name = (await desktop?.getName?.()) || ''; } catch { name = ''; }
   setThrough(true);
-  after(1.2, () => { if (returned) return; murugan.play('wave'); audio.play('bell'); openFan(8); say(updated ? 'updated' : Math.random() < 0.5 ? 'hello' : greetingKind(new Date().getHours())); });
+  after(1.2, () => { if (returned) return; murugan.play('wave'); audio.play('bell'); openFan(8); say(festive ? 'newyearHello' : updated ? 'updated' : Math.random() < 0.5 ? 'hello' : greetingKind(new Date().getHours())); });
   requestAnimationFrame(frame);
 })();
 window.__murugan = { state, command, get act() { return act; }, get blessing() { return blessing; }, care, murugan, get ground() { return ground; }, get plats() { return plats; }, get hooks() { return hooks; }, get swinging() { return swinging; }, get swing() { return swing; }, pos, get name() { return name; } };

@@ -7,6 +7,7 @@ const { getPlatforms, moveOwnWindow, displaysChanged, isInFront } = require('./p
 const { LANGUAGES, strings } = require('./i18n.cjs');
 const updater = require('./updater.cjs');
 const guard = require('./guard.cjs');
+const season = require('./season.cjs');
 const CHARACTERS = require('../src/characters.json');
 
 const APP_ID = 'com.murugan.desktop';
@@ -16,6 +17,8 @@ const MAX_NAME = 24;
 const AWAY_SECONDS = 5 * 60;
 const IDLE_POLL_MS = 5000;
 const MAX_COORD = 100000;
+const SEASON_POLL_MS = 1000;
+const SEASON_RETRY_MS = 3 * 60 * 1000;
 const ASSETS = path.join(__dirname, '..', 'assets');
 const ICON = path.join(ASSETS, 'icon.ico');
 const RELEASES = 'https://github.com/sudeshkar/My-Murugan/releases/latest';
@@ -45,6 +48,7 @@ const settings = {
   name: null, quiet: false, talk: true, size: 'small',
   lang: 'en', water: 60, character: CHARACTERS[0].id,
   seen: null,                  // characters already shown in the settings window
+  celebrated: 0,               // last New Year he has celebrated with the user
   version: null,               // version that last ran, to notice an update
 };
 const t = () => strings(settings.lang);
@@ -76,6 +80,7 @@ function loadSettings() {
     if (WATER_MINUTES.includes(saved?.water)) settings.water = saved.water;
     if (knownCharacter(saved?.character)) settings.character = saved.character;
     if (Array.isArray(saved?.seen)) settings.seen = saved.seen.filter(knownCharacter);
+    if (Number.isInteger(saved?.celebrated)) settings.celebrated = saved.celebrated;
     if (typeof saved?.version === 'string') settings.version = saved.version;
   } catch (err) {
     if (err.code !== 'ENOENT') console.warn('Settings could not be read, using defaults');
@@ -269,6 +274,8 @@ function createWindow() {
     if (justUpdated) sendRaw('updated');
     justUpdated = false;
     if (reloaded) sendRaw('returned');
+    pageSince = Date.now();
+    if (festive) sendRaw(`festive:${festive}`);
     if (away) sendRaw('away');
   });
   contents.on('render-process-gone', (_event, details) => {
@@ -519,6 +526,7 @@ function startCompanion() {
     screen.on(name, onDisplaysChanged);
   }
   setInterval(checkIdle, IDLE_POLL_MS);
+  setInterval(checkSeason, SEASON_POLL_MS);
   guard.start({ window: () => win, wanted: () => !hidden && !quitting, reload: reloadPage, fix: keepInSight });
 }
 
@@ -571,6 +579,7 @@ function rebuildMenu() {
         item('kite'),
         item('pongal'),
         item('surasamharam'),
+        ...(giftYear ? [{ label: s.newyear, click: () => sendCommand(`newyear:${giftYear}`) }] : []),
       ],
     },
     { type: 'separator' },
@@ -728,6 +737,47 @@ function checkIdle() {
   away = idle;
   sendRaw(away ? 'away' : 'back');
 }
+
+// ---------- special days ----------
+
+let pageSince = 0;             // when the page was last loaded
+let festive = 0;               // the year, on 1 January once he has celebrated it
+let giftYear = 0;              // the year, while the menu offers the celebration again
+let seasonSent = '';           // last one-time message
+let seasonTried = 0;
+
+function checkSeason() {
+  const now = season.occasion(season.clock());
+  const done = now?.kind === 'newyear' && settings.celebrated >= now.year;
+  const nextFestive = done && now.first ? now.year : 0;
+  if (nextFestive !== festive) {
+    festive = nextFestive;
+    sendRaw(`festive:${festive}`);
+  }
+  if ((done ? now.year : 0) !== giftYear) {
+    giftYear = done ? now.year : 0;
+    rebuildMenu();
+  }
+  if (!now || done || !pageSince || !alive(win) || !win.isVisible()) return;
+  if (now.kind === 'newyear') {
+    // His usual greeting comes first, and it waits for the user to be at the PC.
+    if (away || Date.now() - pageSince < 12000 || Date.now() - seasonTried < SEASON_RETRY_MS) return;
+    seasonTried = Date.now();
+    sendRaw(`newyear:${now.year}`);
+  } else if (seasonSent !== now.kind) {
+    seasonSent = now.kind;
+    if (now.kind === 'countdown') seasonTried = Date.now();
+    sendRaw(`${now.kind}:${now.year}:${(now.elapsed || 0).toFixed(3)}`);
+  }
+}
+
+// Seen by someone who is there; otherwise it is shown again when they return.
+ipcMain.on('celebrated', (event, year) => {
+  if (!sentBy(event, win) || !Number.isInteger(year) || away || year <= settings.celebrated) return;
+  if (year !== season.clock().getFullYear()) return;
+  settings.celebrated = year;
+  saveSettings();
+});
 
 // ---------- start ----------
 
