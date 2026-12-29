@@ -3,9 +3,10 @@ const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, powerMonitor, scre
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { getPlatforms, moveOwnWindow, displaysChanged } = require('./platforms.cjs');
+const { getPlatforms, moveOwnWindow, displaysChanged, isInFront } = require('./platforms.cjs');
 const { LANGUAGES, strings } = require('./i18n.cjs');
 const updater = require('./updater.cjs');
+const guard = require('./guard.cjs');
 const CHARACTERS = require('../src/characters.json');
 
 const APP_ID = 'com.murugan.desktop';
@@ -15,8 +16,6 @@ const MAX_NAME = 24;
 const AWAY_SECONDS = 5 * 60;
 const IDLE_POLL_MS = 5000;
 const MAX_COORD = 100000;
-const CRASH_LIMIT = 3;
-const CRASH_WINDOW_MS = 60 * 1000;
 const ASSETS = path.join(__dirname, '..', 'assets');
 const ICON = path.join(ASSETS, 'icon.ico');
 const RELEASES = 'https://github.com/sudeshkar/My-Murugan/releases/latest';
@@ -36,8 +35,8 @@ let away = false;
 let activeSeconds = 0;         // time at the PC since the last water reminder
 let justUpdated = false;
 let quitting = false;
-let crashes = [];
-let broken = false;            // the page kept crashing and was given up on
+let hidden = false;            // hidden by the user, not by accident
+let reloaded = false;          // the page was started again, so he does not greet twice
 
 // ---------- settings ----------
 
@@ -222,6 +221,7 @@ function pageUrl() {
 function loadPage() {
   // Until the page takes over, clicks must reach whatever is underneath.
   win.setIgnoreMouseEvents(true, { forward: true });
+  guard.loading();
   win.loadURL(pageUrl()).catch((err) => console.error('Page failed to load:', err.message));
 }
 
@@ -268,11 +268,15 @@ function createWindow() {
     sendRaw(`lang:${settings.lang}`);
     if (justUpdated) sendRaw('updated');
     justUpdated = false;
+    if (reloaded) sendRaw('returned');
     if (away) sendRaw('away');
   });
   contents.on('render-process-gone', (_event, details) => {
     if (details.reason !== 'clean-exit') recover(details.reason);
   });
+  // Windows or another program may hide or minimise him; only the user should.
+  win.on('hide', () => { if (!hidden && !quitting) setTimeout(() => keepInSight(), 300); });
+  win.on('minimize', () => { if (!hidden && !quitting) setTimeout(() => keepInSight(), 300); });
 
   win.once('ready-to-show', () => showWindow());
   win.on('closed', () => {
@@ -283,27 +287,50 @@ function createWindow() {
 }
 
 function recover(reason) {
-  const now = Date.now();
-  crashes = crashes.filter((t) => now - t < CRASH_WINDOW_MS);
-  crashes.push(now);
   muted = null;
-  console.error(`Page process ended (${reason}), ${crashes.length} in the last minute`);
-  if (crashes.length > CRASH_LIMIT) {
-    broken = true;
-    hideWindow();
-    return;
-  }
   rebuildMenu();
-  setTimeout(() => { if (alive(win)) loadPage(); }, 500 * crashes.length);
+  guard.repair(`page ended: ${reason}`);
+}
+
+function reloadPage() {
+  if (!alive(win)) return;
+  reloaded = true;
+  loadPage();
+}
+
+// Puts him back where he can be seen: shown, on a screen that exists, in front of other windows.
+function keepInSight(force) {
+  if (!alive(win) || hidden || quitting) return;
+  if (win.isMinimized()) win.restore();
+  if (!win.isVisible()) win.showInactive();
+  const box = win.getBounds();        // where Windows really has him
+  const seen = screen.getAllDisplays().some(({ workArea: a }) =>
+    Math.min(a.x + a.width, box.x + box.width) - Math.max(a.x, box.x) > box.width / 3
+    && Math.min(a.y + a.height, box.y + box.height) - Math.max(a.y, box.y) > box.height / 3);
+  if (!seen) {
+    applied = null;
+    place(startPosition());
+  } else if (force) onDisplaysChanged();
+  if (force || !isInFront(win)) {
+    win.setAlwaysOnTop(false);
+    win.setAlwaysOnTop(true);
+  }
+}
+
+// The menu's "Bring him back": a fresh start in the usual corner, whatever went wrong.
+function bringBack() {
+  if (!alive(win)) return;
+  guard.note('brought back from the menu');
+  showWindow();
+  applied = null;
+  place(startPosition());
+  keepInSight(true);
+  reloadPage();
 }
 
 function showWindow() {
   if (!alive(win)) return;
-  if (broken) {
-    broken = false;
-    crashes = [];
-    loadPage();
-  }
+  hidden = false;
   win.webContents.setBackgroundThrottling(false);
   win.showInactive();
   rebuildMenu();
@@ -311,6 +338,7 @@ function showWindow() {
 
 function hideWindow() {
   if (!alive(win)) return;
+  hidden = true;
   win.hide();
   // Hidden means no drawing, so it costs nothing while out of sight.
   win.webContents.setBackgroundThrottling(true);
@@ -464,7 +492,7 @@ const CHANGES = {
   talk: { ok: (v) => typeof v === 'boolean', done: (v) => sendRaw(v ? 'talk:on' : 'talk:off') },
   lang: { ok: (v) => LANGUAGES.includes(v), done: (v) => sendRaw(`lang:${v}`) },
   water: { ok: (v) => WATER_MINUTES.includes(v), done: () => { activeSeconds = 0; } },
-  character: { ok: knownCharacter, done: () => { if (alive(win)) loadPage(); } },
+  character: { ok: knownCharacter, done: () => reloadPage() },
 };
 function change(key, value) {
   if (key === 'size') {
@@ -491,6 +519,7 @@ function startCompanion() {
     screen.on(name, onDisplaysChanged);
   }
   setInterval(checkIdle, IDLE_POLL_MS);
+  guard.start({ window: () => win, wanted: () => !hidden && !quitting, reload: reloadPage, fix: keepInSight });
 }
 
 // ---------- commands and menu ----------
@@ -535,6 +564,13 @@ function rebuildMenu() {
         item('veldrill'),
         item('feed'),
         item('water'),
+        { type: 'separator' },
+        item('kavadi'),
+        item('deepam'),
+        item('fireworks'),
+        item('kite'),
+        item('pongal'),
+        item('surasamharam'),
       ],
     },
     { type: 'separator' },
@@ -572,6 +608,7 @@ function rebuildMenu() {
     { label: s.changeName, click: () => openWelcome() },
     { label: s.settings, click: () => openSettings() },
     { type: 'separator' },
+    { label: s.bringBack, click: bringBack },
     { label: visible ? s.hide : s.show, click: () => (visible ? hideWindow() : showWindow()) },
     { label: s.quit, click: () => app.quit() },
   ]);
@@ -617,6 +654,11 @@ ipcMain.on('click-through', (event, flag) => {
   if (!sentBy(event, win) || typeof flag !== 'boolean') return;
   if (flag) win.setIgnoreMouseEvents(true, { forward: true });
   else win.setIgnoreMouseEvents(false);
+});
+
+ipcMain.on('alive', (event) => { if (sentBy(event, win)) guard.beat(); });
+ipcMain.on('trouble', (event, what) => {
+  if (sentBy(event, win) && typeof what === 'string') guard.repair(what.slice(0, 200).replace(/[^\x20-\x7e]/g, ' '));
 });
 
 ipcMain.on('show-menu', (event) => { if (sentBy(event, win)) openMenu(); });

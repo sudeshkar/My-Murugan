@@ -67,7 +67,7 @@ export function createMurugan() {
 
   // Every pose value lives in one array, moved by critically damped springs: nothing can snap.
   const I = {}; let NP = 0;
-  for (const k of ['pitch', 'yaw', 'roll', 'hPitch', 'hYaw', 'hRoll', 'blink', 'joy', 'open', 'gx', 'gy', 'glow', 'lift', 'trail', 'walk', 'fly', 'dance', 'sleep', 'wave', 'chew', 'pump', 'blessing', 'sit', 'dip', 'tuck', 'air', 'raise', 'palmL', 'palmR', 'anjali', 'perk']) I[k] = NP++;
+  for (const k of ['pitch', 'yaw', 'roll', 'hPitch', 'hYaw', 'hRoll', 'blink', 'joy', 'open', 'gx', 'gy', 'glow', 'lift', 'trail', 'walk', 'fly', 'dance', 'sleep', 'wave', 'chew', 'pump', 'blessing', 'sit', 'dip', 'tuck', 'air', 'raise', 'palmL', 'palmR', 'anjali', 'perk', 'aside', 'clap', 'ring', 'perch', 'stamp']) I[k] = NP++;
   I.L = NP; NP += 12; I.R = NP; NP += 12;
   const cur = new Float64Array(NP), velo = new Float64Array(NP), tar = new Float64Array(NP), rate = new Float64Array(NP).fill(7);
   for (let i = I.L; i < NP; i++) rate[i] = 9;
@@ -99,7 +99,15 @@ export function createMurugan() {
     cheer: H([0.580, 1.130, 0.080], [0.40, 1, 0.04], [-0.1, 0, 1], [0.8, -0.5, -0.1]),
     jumpL: H([0.620, 0.930, 0.080], [0.90, 0.40, 0.10], [-0.35, 0.1, 1], [0.5, -0.9, -0.3]),
     anjaliL: H([0.004, 0.880, 0.270], [0.07, 1, 0.12], [-1, 0, 0], [0.9, -0.8, 0.1]),
+    poleL: H([0.470, 1.035, -0.010], [0.10, 1, -0.10], [0, 0.10, 1], [0.6, -0.9, -0.3]),
+    sparkL: H([0.620, 1.030, 0.260], [0.55, 0.55, 0.62], [-0.70, 0.70, 0.0], [0.6, -0.9, -0.2]),
+    sparkUp: H([0.560, 1.190, 0.160], [0.42, 0.86, 0.28], [-0.80, 0.50, 0.1], [0.8, -0.5, -0.1]),
+    stringL: H([0.540, 0.980, 0.300], [0.45, 0.65, 0.60], [-0.75, 0.60, 0.0], [0.7, -0.9, -0.2]),
+    stringUp: H([0.500, 1.240, 0.200], [0.30, 0.95, 0.10], [-0.90, 0.30, 0.2], [0.8, -0.6, -0.1]),
     // right hand
+    poleR: H([-0.470, 1.035, -0.010], [-0.10, 1, -0.10], [0, 0.10, 1], [-0.6, -0.9, -0.3]),
+    cast: openR([-0.420, 1.130, 0.330], [0.35, 0.80, 0.45], [0.20, -0.45, 0.85], [-0.8, -0.7, 0]),
+    reachR: openR([-0.560, 1.060, 0.260], [-0.45, 0.85, 0.25], [0.30, 0.0, 0.95], [-0.7, -0.8, 0]),
     anjaliR: openR([-0.004, 0.880, 0.270], [-0.07, 1, 0.12], [1, 0, 0], [-0.9, -0.8, 0.1]),
     hold: H([GRIP0.x - 0.010, GRIP0.y, GRIP0.z + 0.02], [F0R.x, 0, F0R.z], [F0R.z, 0, -F0R.x], [-0.4, 0, -1]), // the staff stands plumb
     holdOpen: H([GRIP0.x - 0.035, GRIP0.y, GRIP0.z + 0.04], F0R.toArray(), N0R.toArray(), [-0.4, 0, -1]), // leaning out a little, clear of the mace
@@ -108,6 +116,38 @@ export function createMurugan() {
     toss: H([-0.560, 0.860, 0.300], [-0.45, 0.80, 0.30], [0.30, -0.1, 0.95], [-0.7, -0.8, 0]),
   };
   const hand = (s, pose) => tar.set(P[pose], I[s]);
+
+  // Held poses for the shows: set by name, kept until setPose(null), blended by the same springs.
+  // While one is held, setTurn() turns him on the spot and setVel() lets the vel fly on its own.
+  const aside = a => { tar[I.anjali] = tar[I.raise] = 1; tar[I.aside] = a; }; // the vel waits beside him, both hands free
+  const pole = () => { hand('L', 'poleL'); hand('R', 'poleR'); tar[I.palmL] = tar[I.palmR] = 0; aside(1.45); };
+  const POSES = {
+    receive() { pole(); tar[I.joy] = 0.8; tar[I.hPitch] -= 0.06; },
+    kavadi() { pole(); tar[I.dance] = tar[I.stamp] = 1; tar[I.dip] = 0.42 + 0.42 * Math.cos(beat * 2 + 0.6); tar[I.joy] = 1; tar[I.open] = 0.35; tar[I.hYaw] *= 0.4; tar[I.hPitch] *= 0.4; },
+    pray() { hand('L', 'anjaliL'); hand('R', 'anjaliR'); tar[I.palmL] = tar[I.palmR] = 1; aside(0.25); tar[I.hPitch] = 0.07; tar[I.hYaw] = tar[I.yaw] = 0; tar[I.blink] = 0.92; tar[I.joy] = 0.45; tar[I.gx] = 0; tar[I.gy] = -0.1; tar[I.glow] = 0.45; },
+    sparkler() { hand('L', 'sparkL'); tar[I.palmL] = 0; tar[I.ring] = 1; tar[I.joy] = 0.9; tar[I.open] = 0.25; },
+    marvel() { hand('L', 'sparkUp'); hand('R', 'holdUp'); tar[I.palmL] = 0; tar[I.raise] = 1; tar[I.ring] = 0.6; tar[I.joy] = 1; tar[I.open] = 0.75; tar[I.perk] = 1; tar[I.lift] = 0.6; tar[I.hPitch] -= 0.05; },
+    string() { hand('L', 'stringL'); tar[I.palmL] = 0; tar[I.joy] = 0.85; tar[I.open] = 0.15; tar[I.hPitch] -= 0.04; },
+    tug() { hand('L', 'stringUp'); tar[I.palmL] = 0; tar[I.lift] = 3.2 + Math.sin(clock * 13); tar[I.joy] = 1; tar[I.open] = 0.9; tar[I.roll] = -0.17; tar[I.hPitch] -= 0.08; tar[I.perk] = 0.7; },
+    peek() { hand('L', 'keep'); tar[I.palmL] = 1; tar[I.pitch] = 0.13; tar[I.yaw] += 0.16; tar[I.hYaw] += 0.10; tar[I.joy] = 0.7; tar[I.open] = 0.2; },
+    clap() { hand('L', 'anjaliL'); hand('R', 'anjaliR'); tar[I.palmL] = tar[I.palmR] = 1; aside(0.25); tar[I.clap] = 1; tar[I.joy] = 1; tar[I.open] = 0.7; tar[I.perk] = 0.6; },
+    aim() { hand('R', 'holdUp'); tar[I.raise] = 1; tar[I.glow] = 1; tar[I.joy] = 0.35; tar[I.perk] = 0.6; tar[I.pitch] = -0.05; tar[I.hPitch] -= 0.03; },
+    cast() { hand('R', 'cast'); hand('L', 'flyL'); tar[I.palmR] = tar[I.palmL] = 1; tar[I.raise] = 1; tar[I.glow] = 1; tar[I.joy] = 0.5; tar[I.pitch] = 0.09; tar[I.yaw] += 0.20; tar[I.open] = 0.2; },
+    watch() { hand('R', 'reachR'); tar[I.palmR] = 1; tar[I.raise] = 1; tar[I.joy] = 0.8; tar[I.open] = 0.2; },
+    welcome() { hand('R', 'reachR'); hand('L', 'catchUp'); tar[I.palmR] = tar[I.palmL] = 1; tar[I.raise] = 1; tar[I.glow] = 0.8; tar[I.joy] = 0.9; tar[I.open] = 0.2; },
+    keepsake() { hand('L', 'sparkL'); tar[I.palmL] = 0; tar[I.joy] = 1; tar[I.open] = 0.35; tar[I.hRoll] = -0.07; tar[I.hYaw] += 0.08; tar[I.lift] = 0.4; tar[I.glow] = 0.4; },
+    // sitting on the edge of the swing, legs hanging; the group stands at the top of the plank
+    swing() { tar[I.perch] = 1; hand('L', 'knee'); tar[I.palmL] = 1; tar[I.joy] = 0.75; tar[I.open] = 0.1; tar[I.hRoll] = 0.10 * Math.sin(clock * TAU / 6); tar[I.pitch] = -0.02; },
+  };
+  let pose = null, turn = 0, turnTo = 0, slide = 0, slideTo = 0, turnV = 0, velW = 0; const velAt = V(), velTurn = new THREE.Quaternion();
+  function setPose(name) {
+    pose = name && Object.hasOwn(POSES, name) ? name : null;
+    if (pose === 'kavadi' && Math.abs(cur[I.dance]) < 0.05) beat = 0; // his steps start on the drum
+    if (!pose) slideTo = 0; if (!pose) turnTo = Math.round(turn / TAU) * TAU; // finish the turn the short way round
+  }
+  const setTurn = (a, x = 0) => { if (pose) { turnTo = a; slideTo = x; } }; // and a step to the side
+  // world position of the foot of the vel, its rotation, and how much it is on its own (0..1)
+  const setVel = (at, q, w) => { if (!pose) return; velW = clamp(w, 0, 1); group.worldToLocal(velAt.copy(at)); velTurn.copy(q); };
 
   const DUR = { bless: 7.0, vel: 2.4, wave: 2.4, catch: 1.2, eat: 2.0, spin: 2.5, cheer: 1.5, jump: 0.8 };
   let action = null, actT = 0, meditate = false, keepT = 0, spinT = -1, clock = 0, phase = 0, beat = 0, nextBlink = 2.2, blinkT = -1, prevYaw = 0;
@@ -219,6 +259,8 @@ export function createMurugan() {
     if (asleep) { hand('L', 'knee'); tar[I.hPitch] = 0.20; tar[I.hYaw] = 0.08; tar[I.hRoll] = -0.11; tar[I.pitch] = 0.05; tar[I.yaw] = 0; tar[I.blink] = 1; tar[I.joy] = 0; tar[I.gx] = tar[I.gy] = 0; }
     if (med) { hand('L', 'anjaliL'); hand('R', 'anjaliR'); tar[I.palmL] = tar[I.palmR] = tar[I.anjali] = 1; tar[I.glow] = 0.45; tar[I.hPitch] = 0.05; tar[I.hYaw] = tar[I.yaw] = 0; tar[I.blink] = 1; tar[I.joy] = 0.3; tar[I.open] = 0; tar[I.pitch] = 0; tar[I.gx] = tar[I.gy] = 0; }
 
+    if (pose && mount < 0.5 && !asleep && !med) POSES[pose]();
+
     /* actions override, with the springs doing the blending */
     if (action) {
       actT += dt; const t = actT, left = DUR[action] - t; tar[I.blink] = 0;
@@ -252,10 +294,10 @@ export function createMurugan() {
     }
 
     /* layered body motion */
-    const wk = cur[I.walk] * foot, fl = cur[I.fly], da = cur[I.dance], sl = cur[I.sleep], sit = clamp(cur[I.sit], 0, 1) * foot, stand = foot * (1 - sit), air = clamp(cur[I.air], 0, 1) * stand, tuck = cur[I.tuck] * stand, dip = cur[I.dip];
+    const wk = cur[I.walk] * foot, fl = cur[I.fly], da = cur[I.dance], sl = cur[I.sleep], sit = clamp(cur[I.sit], 0, 1) * foot, perch = clamp(cur[I.perch], 0, 1) * foot * (1 - sit), stand = foot * (1 - sit) * (1 - perch), air = clamp(cur[I.air], 0, 1) * stand, tuck = cur[I.tuck] * stand, dip = cur[I.dip];
     const br = Math.sin(clock * 1.5), ph = Math.sin(phase), ph2 = Math.cos(phase * 2), s1 = Math.sin(beat), hop = Math.abs(s1), pump = Math.sin(clock * 13) * cur[I.pump], slow = Math.sin(clock * 0.63) + 0.5 * Math.sin(clock * 1.07 + 1), shift = Math.sin(clock * 0.47) * 0.012 * (1 - wk) * (1 - da) * stand;
     const hipStand = HIPS.y - 0.008 + br * 0.0015 - 0.085 * dip + 0.09 * air + wk * (-0.026 + 0.012 * ph2) + da * (-0.030 + 0.034 * hop) + Math.abs(pump) * 0.028 + cur[I.lift] * 0.030;
-    B.hips.position.set(shift + wk * 0.014 * ph + da * stand * 0.034 * s1, hipStand * stand + (0.165 + br * 0.002) * sit + (0.150 + fl * 0.014 * s1 + da * 0.03 * hop) * mount, -0.020 * dip * stand);
+    B.hips.position.set(shift + wk * 0.014 * ph + da * stand * 0.034 * s1, hipStand * stand + (0.165 + br * 0.002) * sit + (0.150 + fl * 0.014 * s1 + da * 0.03 * hop) * mount + (0.158 + br * 0.002) * perch, -0.020 * dip * stand + 0.085 * perch);
     B.hips.rotation.set(dip * 0.08 * stand, wk * 0.12 * ph, -wk * 0.040 * ph + da * 0.070 * s1 - shift * 1.5); qHi.copy(B.hips.quaternion); qHiI.copy(qHi).invert();
     const cx = cur[I.pitch] + br * 0.008 + wk * 0.018 * ph2 + fl * 0.020 * s1, cy = cur[I.yaw] - wk * 0.22 * ph + da * 0.12 * Math.sin(beat * 0.5) + slow * 0.012, cz = cur[I.roll] + wk * 0.060 * ph - da * 0.13 * s1 + slow * 0.006 + shift * 1.5;
     B.spine.rotation.set(cx * 0.45, cy * 0.4, cz * 0.45); B.chest.rotation.set(cx * 0.55, cy * 0.6, cz * 0.55);
@@ -266,37 +308,48 @@ export function createMurugan() {
     /* legs: planted feet on the ground, crossed when he sits, astride when he rides */
     for (const n in legs) {
       const l = legs[n], s = l.s; stepAt(phase / TAU + (s > 0 ? 0.25 : 0.75));
-      const tap = da * 0.050 * Math.max(0, -s1 * s), y0 = ANK.y + wk * step.y + tap + Math.abs(pump) * 0.012 + cur[I.lift] * 0.024 + air * (0.085 + 0.085 * tuck), z0 = wk * step.z + tap * 0.4 + tuck * (s > 0 ? 0.06 : -0.02);
+      const tap = (da * 0.050 + cur[I.stamp] * 0.055) * Math.max(0, -s1 * s), y0 = ANK.y + wk * step.y + tap + Math.abs(pump) * 0.012 + cur[I.lift] * 0.024 + air * (0.085 + 0.085 * tuck), z0 = wk * step.z + tap * 0.4 + tuck * (s > 0 ? 0.06 : -0.02);
       const pitch = wk * step.p + cur[I.lift] * 0.30 + air * (0.50 - 0.25 * tuck) + tap * 1.5;
       W.set(s * ANK.x * stand + s * 0.055 * sit + s * 0.375 * mount, y0 * stand + (s > 0 ? 0.095 : 0.080) * sit + (0.000 + fl * 0.006 * s1) * mount, z0 * stand + (s > 0 ? 0.270 : 0.215) * sit + 0.190 * mount);
-      po.set(s * 0.12 * stand + s * 1.0 * sit + s * 0.5 * mount, 0.35 * sit + 0.85 * mount, stand + 0.35 * sit + 0.55 * mount).applyQuaternion(qHiI);
+      if (perch > 0) { const g = Math.sin(clock * TAU / 1.7 + (s > 0 ? 0 : 2.6)); W.x += s * 0.125 * perch; W.y += (-0.120 + 0.030 * g * g) * perch; W.z += (0.310 + 0.085 * g) * perch; }
+      po.set(s * 0.12 * stand + s * 1.0 * sit + s * 0.5 * mount + s * 0.1 * perch, 0.35 * sit + 0.85 * mount + 0.8 * perch, stand + 0.35 * sit + 0.55 * mount + 0.6 * perch).applyQuaternion(qHiI);
       W.sub(B.hips.position).applyQuaternion(qHiI).sub(l.root); reach(l);
       l.up.quaternion.copy(qU); l.lo.quaternion.copy(qU).invert().multiply(qF);
-      eu.set(pitch * stand + 0.45 * sit + 0.20 * mount, s * (-0.80 * sit + 0.35 * mount), -s * 0.35 * sit, 'YXZ'); qFt.setFromEuler(eu);
+      eu.set(pitch * stand + 0.45 * sit + 0.20 * mount + 0.30 * perch, s * (-0.80 * sit + 0.35 * mount), -s * 0.35 * sit, 'YXZ'); qFt.setFromEuler(eu);
       l.ft.quaternion.copy(qF).invert().multiply(qHiI).multiply(qFt);
     }
 
     /* arms, with the chest's place in figure space in A and qC */
     qC.copy(qHi).multiply(B.spine.quaternion).multiply(B.chest.quaternion);
     A.copy(B.chest.position).applyQuaternion(B.spine.quaternion).add(B.spine.position).applyQuaternion(qHi).add(B.hips.position);
+    const cl = cur[I.clap] * (0.052 + 0.050 * Math.sin(clock * 15)), rx = cur[I.ring] * 0.055 * Math.cos(clock * 6.5), ry = cur[I.ring] * 0.060 * Math.sin(clock * 6.5);
     const wv = cur[I.wave] * Math.sin(clock * 11), bl = cur[I.blessing] * Math.sin(clock * 4.2), raise = clamp(cur[I.raise], 0, 1), planted = foot * (1 - raise) * (1 - sit) * (1 - fl);
-    solveArm('L', wv * 0.030, br * 0.003 + bl * 0.010 + pump * 0.02 + da * 0.015 * ph2 + wk * 0.014 * Math.abs(ph), bl * 0.010 - wk * 0.115 * ph, 0);
+    solveArm('L', wv * 0.030 + cl + rx, ry + br * 0.003 + bl * 0.010 + pump * 0.02 + da * 0.015 * ph2 + wk * 0.014 * Math.abs(ph), bl * 0.010 - wk * 0.115 * ph, 0);
     B.handL.rotateZ(-wv * 0.28 + da * 0.10 * s1);
-    solveArm('R', 0, br * 0.002 * (1 - planted) + pump * 0.022 + da * 0.012 * hop + wk * 0.008 * ph2, wk * 0.045 * ph, planted);
+    solveArm('R', -cl, br * 0.002 * (1 - planted) + pump * 0.022 + da * 0.012 * hop + wk * 0.008 * ph2, wk * 0.045 * ph, planted);
 
     /* the vel stands on the ground by his fist, is carried, or leaps into the air */
     grip.applyQuaternion(qC).add(A); qV.copy(qC).multiply(qH); yD.copy(VEL0).applyQuaternion(qV); qT.setFromUnitVectors(Y, VEL0); qV.multiply(qT);
     if (spinT >= 0) { qV.slerp(spinQ.identity(), smoothstep(spinT, 0.04, 0.24) * (1 - smoothstep(spinT, 2.10, 2.48))); yD.set(0, 1, 0).applyQuaternion(qV); } // upright in the open palm, well clear of his face
+    const fr = clamp(cur[I.anjali], 0, 1), fe = fr * fr * (3 - 2 * fr);
+    // when a show takes the vel from his hand it stands upright first, so it never swings through him
+    const free1 = Math.max(Math.min(1, Math.max(0, cur[I.aside]) * 8) * smoothstep(fr, 0, 0.3), Math.min(1, velW * 20)); if (free1 > 1e-6) { qV.slerp(spinQ.identity(), free1); yD.set(0, 1, 0).applyQuaternion(qV); }
     const settled = foot * foot * (3 - 2 * foot) * (1 - raise) * (1 - fl), along = clamp(grip.y / Math.max(0.5, yD.y), 0.2, 0.95), carried = lerp(info.gripAt * 0.92, 0.72, mount);
     grip.addScaledVector(yD, -lerp(carried, along, settled));
-    const fr = clamp(cur[I.anjali], 0, 1), fe = fr * fr * (3 - 2 * fr);
-    if (fr > 1e-3) { free.set(-0.62, 0.02 + Math.sin(clock * 1.6) * 0.010 - 0.30 * mount, 0.20); grip.lerp(free, fe); qV.slerp(spinQ.identity(), fe); } // it stands by itself beside him
+    if (fr > 1e-3) { free.set(-0.62 - 0.62 * cur[I.aside], 0.02 + Math.sin(clock * 1.6) * 0.010 - 0.30 * mount, 0.20); grip.lerp(free, fe); qV.slerp(spinQ.identity(), fe); } // it stands by itself beside him
     if (spinT >= 0) { // it leaps from his palm, turns twice in the air and comes back
       const mid = info.velLength * 0.55; spinT += dt; const u = clamp((spinT - 0.30) / 1.66, 0, 1), arc = Math.sin(u * Math.PI), w = smoothstep(spinT, 0.26, 0.42) * (1 - smoothstep(spinT, 1.90, 2.14));
       spinQ.setFromAxisAngle(Zr, -smoothstep(u, 0.04, 0.96) * TAU * 2); yD.set(0, mid, 0).applyQuaternion(spinQ);
       free.set(GRIP0.x - 0.05 * arc, mid + 0.05 + 1.40 * arc - 0.35 * mount, 0.12 + 0.42 * arc).sub(yD); grip.lerp(free, w); qV.slerp(spinQ, w);
       if (spinT > 2.48) spinT = -1;
     }
+    if (turn !== 0 || turnTo !== 0) { // turning on the spot: what he holds turns with him
+      const was = turn; turn = lerp(turn, turnTo, 1 - Math.exp(-dt * 12)); if (!pose && Math.abs(turn - turnTo) < 1e-3) turn = turnTo = 0;
+      turnV = turn === 0 ? 0 : (turn - was) / Math.max(dt, 1e-3); figure.rotation.y = turn;
+      spinQ.setFromAxisAngle(Y, turn * (1 - fe)); grip.applyQuaternion(spinQ); qV.premultiply(spinQ);
+    }
+    if (slide !== 0 || slideTo !== 0) { slide = lerp(slide, slideTo, 1 - Math.exp(-dt * 12)); if (!pose && Math.abs(slide) < 1e-4) slide = 0; figure.position.x = slide; grip.x += slide * (1 - fe); }
+    if (velW > 0) { grip.lerp(velAt, velW); qV.slerp(velTurn, velW); if (!pose) { velW *= Math.exp(-dt * 7); if (velW < 1e-3) velW = 0; } }
     vel.position.copy(grip); vel.quaternion.copy(qV);
     const gl = clamp(cur[I.glow], 0, 1); glow.visible = gl > 0.01; glow.material.opacity = gl * (0.72 + 0.10 * Math.sin(clock * 5)); glow.scale.setScalar(0.45 + 0.45 * gl + 0.03 * Math.sin(clock * 5));
 
@@ -311,7 +364,7 @@ export function createMurugan() {
     /* follow-through: ornaments and cloth trail the body and the way he is being carried */
     here.setFromMatrixPosition(group.matrixWorld); if (!seen) { seen = true; last.copy(here); }
     t1.copy(here).sub(last).multiplyScalar(1 / Math.max(dt, 1e-3)).clampScalar(-3, 3); move.lerp(t1, 1 - Math.exp(-dt * 10)); last.copy(here);
-    const yawV = clamp((hY - prevYaw) / Math.max(dt, 1e-3), -3, 3); prevYaw = hY;
+    const yawV = clamp((hY - prevYaw) / Math.max(dt, 1e-3) + turnV * 0.4, -3, 3); prevYaw = hY;
     const lean = cx + dip * 0.08 * stand, roll = cz + B.hips.rotation.z, rise = velo[I.dip] * -0.07 * stand + move.y * 0.3, trail = cur[I.trail];
     const ex = clamp(lag(swing.earX, -hP - lean + trail * 0.25 - move.z * 0.15, 110, 5, dt), -0.5, 0.6), ez = lag(swing.earZ, -hR - roll - yawV * 0.09 - move.x * 0.15, 110, 5, dt);
     B.earringL.rotation.set(ex, 0, clamp(ez, -0.10, 0.6)); B.earringR.rotation.set(ex, 0, clamp(ez, -0.6, 0.10));
@@ -326,9 +379,9 @@ export function createMurugan() {
     B.sash.rotation.set(clamp(lag(swing.saX, trail * 0.55 + Math.sin(clock * 5.2) * 0.06 * wind - lean * 0.6 - rise * 0.3 + mount * 0.25, 55, 7, dt), -0.04, 1.2), 0, lag(swing.saZ, -roll * 0.8 - move.x * 0.10 + Math.sin(clock * 1.3) * 0.02, 55, 7, dt));
     B.sashEnd.rotation.x = clamp(lag(swing.seX, trail * 0.35 + Math.sin(clock * 5.2 - 0.9) * 0.12 * wind - swing.saX[1] * 0.05, 40, 5, dt), -0.10, 0.9);
     // the front fall lies over the lap when his thighs come up
-    B.fall.rotation.set(clamp(lag(swing.faX, -mount * 0.95 - sit * 1.34 - wk * 0.10 * (0.6 + 0.4 * ph2) - Math.abs(tuck) * 0.6 - lean * 0.4 - Math.max(0, dip) * 0.35 * stand, 70, 9, dt), -1.5, 0.02), 0, lag(swing.faZ, -roll * 0.7 - move.x * 0.08, 70, 9, dt));
-    B.fallEnd.rotation.x = clamp(lag(swing.feX, mount * 0.55 + sit * 0.72 - swing.faX[1] * 0.06 + wk * 0.05 * ph2, 50, 6, dt), -0.5, 1.0);
-    B.fall.scale.y = 1 - 0.30 * sit;
+    B.fall.rotation.set(clamp(lag(swing.faX, -mount * 0.95 - sit * 1.34 - perch * 1.05 - wk * 0.10 * (0.6 + 0.4 * ph2) - Math.abs(tuck) * 0.6 - lean * 0.4 - Math.max(0, dip) * 0.35 * stand, 70, 9, dt), -1.5, 0.02), 0, lag(swing.faZ, -roll * 0.7 - move.x * 0.08, 70, 9, dt));
+    B.fallEnd.rotation.x = clamp(lag(swing.feX, mount * 0.55 + sit * 0.72 + perch * 0.75 - swing.faX[1] * 0.06 + wk * 0.05 * ph2, 50, 6, dt), -0.5, 1.0);
+    B.fall.scale.y = 1 - 0.30 * sit - 0.25 * perch;
     const breeze = Math.sin(clock * 3.1) * 0.10 + Math.sin(clock * 4.7 + 1) * 0.05;
     B.flag.rotation.set(0, lag(swing.flY, breeze + trail * 0.45 - yawV * 0.08 + move.x * 0.1, 45, 6, dt), lag(swing.flZ, -roll * 0.4 - rise * 0.25, 45, 6, dt));
     B.flagEnd.rotation.set(0, Math.sin(clock * 5.3 - 1.2) * (0.18 + 0.15 * trail) + swing.flY[1] * 0.05, Math.sin(clock * 3.7) * 0.05 + swing.flZ[1] * 0.05);
@@ -337,7 +390,7 @@ export function createMurugan() {
     nextBlink -= dt; if (nextBlink <= 0) { blinkT = 0; nextBlink = 2.4 + 3.2 * (0.5 + 0.5 * Math.sin(clock * 7.77)); }
     let bk = 0; if (blinkT >= 0) { blinkT += dt; bk = blinkT < 0.075 ? blinkT / 0.075 : clamp(1 - (blinkT - 0.095) / 0.12, 0, 1); if (blinkT > 0.215) blinkT = -1; }
     const joy = clamp(cur[I.joy], 0, 1), blink = clamp(Math.max(cur[I.blink], bk, joy * 0.10), 0, 1), open = clamp(cur[I.open] + cur[I.chew] * (0.12 + 0.14 * Math.sin(clock * 11)), 0, 1);
-    for (let i = 0; i < faces.length; i++) { const d = faces[i].morphTargetDictionary, m = faces[i].morphTargetInfluences; if ('lap' in d) { m[d.lap] = mount; m[d.cross] = sit; } if ('open_L' in d) m[d.open_L] = pl; if ('open_R' in d) m[d.open_R] = clamp(cur[I.palmR], 0, 1); if ('blink' in d) m[d.blink] = blink; if ('smile' in d) m[d.smile] = joy; if ('mouth_open' in d) m[d.mouth_open] = open; }
+    for (let i = 0; i < faces.length; i++) { const d = faces[i].morphTargetDictionary, m = faces[i].morphTargetInfluences; if ('lap' in d) { m[d.lap] = mount + 0.8 * perch; m[d.cross] = sit; } if ('open_L' in d) m[d.open_L] = pl; if ('open_R' in d) m[d.open_R] = clamp(cur[I.palmR], 0, 1); if ('blink' in d) m[d.blink] = blink; if ('smile' in d) m[d.smile] = joy; if ('mouth_open' in d) m[d.mouth_open] = open; }
     eu.set(-clamp(cur[I.gy], -1, 1) * 0.045, clamp(cur[I.gx], -1, 1) * 0.075, 0, 'YXZ'); B.eyeL.quaternion.setFromEuler(eu); B.eyeR.quaternion.copy(B.eyeL.quaternion);
   }
 
@@ -346,5 +399,5 @@ export function createMurugan() {
   update(1e-4, { mode: 'idle', look: { x: 0, y: 0 }, speed: 0, mount: 0 });
 
   Object.defineProperty(api, 'busy', { get: () => action !== null });
-  return Object.assign(api, { group, head, mouth, velTip, handR, handL, itemAnchors, shoulders, update, play, cancel, setMeditate });
+  return Object.assign(api, { group, head, mouth, velTip, handR, handL, itemAnchors, shoulders, update, play, cancel, setMeditate, setPose, setTurn, setVel });
 }

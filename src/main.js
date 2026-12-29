@@ -4,6 +4,8 @@ import { createPeacock } from './peacock.js';
 import { loadCharacter } from './characters.js';
 import { createVfx } from './vfx.js';
 import { createProps } from './props.js';
+import * as showKit from './shows.js';
+import { createSwing } from './swing.js';
 import { createAudio } from './audio.js';
 import { pick, greetingKind } from './lines.js';
 
@@ -21,7 +23,7 @@ const camera = new THREE.PerspectiveCamera(18, 1, 0.1, 60);
 const rig = new THREE.Group(); scene.add(rig);
 const peacock = createPeacock(), murugan = await loadCharacter(await desktop?.getCharacter?.().catch(() => ''));
 rig.add(peacock.group); rig.add(murugan.group);
-const vfx = createVfx(scene), props = createProps(scene), audio = createAudio();
+const vfx = createVfx(scene), props = createProps(scene), shows = showKit.createShows(scene), swing = createSwing(scene), audio = createAudio();
 
 const state = { time: 0, mode: 'idle', fan: 0, look: { x: 0, y: 0 }, speed: 0, mount: 0 };
 const damp = THREE.MathUtils.damp, clamp = THREE.MathUtils.clamp;
@@ -56,7 +58,7 @@ function say(kind, force = false) {
 }
 
 // ---------- behaviour ----------
-let modeUntil = 0, fanOpen = true, away = false, updated = false, meditating = false, dragging = false;
+let modeUntil = 0, fanOpen = true, away = false, updated = false, returned = false, meditating = false, dragging = false;
 let act = null;                 // current activity name
 let nextAct = 14, nextTalk = 100, workStart = 0;
 const timers = [];              // {at, fn}: scene-time timers, cleared when an activity is cut short
@@ -69,9 +71,11 @@ const headPos = () => murugan.head.getWorldPosition(v);
 const SMALL = 0.5;
 const SPOTS = {                 // [murugan x, z, peacock x, z]
   stand: [-0.35, 0, 0.85, -0.1], walk: [0, 0.35, 0.25, -1.0],
-  feed: [-0.95, -0.1, 0, 0.42], rooster: [-0.15, 0, -1.25, -0.1], ride: [0, 0, 0, 0],
+  ...showKit.SHOW_SPOTS, feed: [-0.95, -0.1, 0, 0.42], rooster: [-0.15, 0, -1.25, -0.1], ride: [0, 0, 0, 0],
 };
 const spot = [...SPOTS.stand], seat = new THREE.Vector3(), foot = new THREE.Vector3();
+let swinging = false, aloft = 0;  // aloft: 0 on the ground, 1 on the swing
+const plank = new THREE.Vector3();
 let auraOn = null, wasRiding = false, bubbleY = 2.5;
 function stage(dt) {
   const riding = state.mode === 'fly' || dragging;
@@ -81,13 +85,19 @@ function stage(dt) {
   const want = riding ? SPOTS.ride : state.mode === 'walk' ? SPOTS.walk : SPOTS[act] || SPOTS.stand;
   for (let i = 0; i < 4; i++) spot[i] = damp(spot[i], want[i], 5, dt);
   peacock.group.scale.setScalar(SMALL + (1 - SMALL) * state.mount);
+  aloft = damp(aloft, swinging ? 1 : 0, 6, dt); if (aloft < 0.001) aloft = 0;
+  swing.update(dt, state); swing.group.updateMatrixWorld(true);
+  const tilt = swing.sway * aloft;
   peacock.group.position.set(spot[2], 0, spot[3]);
+  if (aloft) peacock.group.position.lerp(swing.seat.localToWorld(plank.set(0.55, 0, 0)), aloft);
+  murugan.group.rotation.z = peacock.group.rotation.z = tilt;
   rig.updateMatrixWorld(true);
   rig.worldToLocal(peacock.saddle.getWorldPosition(seat));
   foot.set(spot[0], 0, spot[1]);
+  if (aloft) foot.lerp(swing.seat.localToWorld(plank.set(-0.42, 0, 0)), aloft);
   murugan.group.position.lerpVectors(foot, seat, state.mount);
   // Keep the speech bubble just above his crown, or above the peacock's height when he rides.
-  bubbleY = damp(bubbleY, riding ? 3.5 : meditating || blessing ? 3.2 : 2.45, 5, dt);
+  bubbleY = damp(bubbleY, showKit.BUBBLE_Y?.[act] ?? (swinging ? 3.95 : riding ? 3.5 : meditating || blessing ? 3.2 : 2.45), 5, dt);
   bubble.style.bottom = `${(1 + v.set(0, bubbleY, 0).project(camera).y) / 2 * innerHeight}px`;
   bubble.style.left = `${50 + 50 * clamp(foot.set(spot[0] * 0.6, 0, 0).project(camera).x, -0.12, 0.12)}%`;
   const aura = riding || meditating || blessing;
@@ -96,6 +106,8 @@ function stage(dt) {
 
 function endActivity() {
   if (props.active) props.stop();
+  if (shows.active) shows.stop();
+  if (swinging) leaveSwing();
   if (meditating) { meditating = false; murugan.setMeditate(false); }
   if (blessing) { blessing = false; murugan.cancel?.('bless'); }
   if (route && route.kind !== 'walk') ground = null;   // cut short in the air: fall to the nearest ledge
@@ -104,14 +116,23 @@ function endActivity() {
   nextAct = state.time + rand(18, 50);
 }
 
+const SHOWS = ['kavadi', 'deepam', 'fireworks', 'kite', 'pongal', 'surasamharam'];
 const PROP_KINDS = new Set(['mango', 'butterfly', 'rooster', 'rain', 'feed', 'water']);
+let run = 0;                    // counts activities, so a late start never lands in the next one
+// Builds a show before it is needed, so that it opens without a stutter.
+const ready = kind => Promise.resolve(shows.prepare?.(kind, renderer, camera)).catch(e => console.warn('prepare', e));
 function startActivity(kind) {
   if (dragging) return;
-  wake(); endActivity(); act = kind; say(kind, kind === 'water');   // the reminder is its own setting, so it speaks even with talk off
+  wake(); endActivity(); act = kind; run++; say(kind, kind === 'water');   // the reminder is its own setting, so it speaks even with talk off
   if (PROP_KINDS.has(kind)) {
     if (kind === 'rain') { setMode('dance', 14); openFan(13); after(1.7, () => audio.play('rain')); }
     props.start(kind, { handL: murugan.handL, velTip: murugan.velTip, mouth, onEvent: onProp });
     after(22, endActivity);     // safety net if a prop never reports 'done'
+  } else if (SHOWS.includes(kind)) {
+    const mine = run; openFan();
+    ready(kind).then(() => { if (act === kind && run === mine) shows.start(kind, { murugan, peacock, handL: murugan.handL, velTip: murugan.velTip, mouth, onEvent: e => onShow(kind, e) }); });
+    if (kind === 'kite') for (const t of [0.4, 3.9, 7.4]) after(t, () => audio.play('wind'));
+    after(26, endActivity);
   } else if (kind === 'meditate') {
     meditating = true; murugan.setMeditate(true); audio.play('bell');
     for (const t of [1.5, 5, 8.5]) after(t, () => vfx.burst('om', headPos()));
@@ -126,6 +147,19 @@ function startActivity(kind) {
   else if (kind === 'dance') { setMode('dance', 8); openFan(8); audio.play('chime'); after(8.2, endActivity); }
 }
 
+const SHOW_SOUNDS = {
+  on: 'conch', step: 'drum', spin: 'anklet', off: 'chime', kolam: 'chime', lamp: 'lamp', bright: 'bell', sparkler: 'chime', launch: 'rocket', burst: 'burst', finale: 'bell',
+  up: 'flutter', loop: 'chime', fire: 'lamp', bubble: 'boil', boil: 'bell', gather: 'thunder', throw: 'vel', strike: 'strike', transform: 'chime', return: 'bell',
+};
+const SHOW_ENDS = new Set(['off', 'bright', 'finale', 'loop', 'boil', 'transform']);   // the moment he speaks again
+function onShow(kind, e) {
+  if (act !== kind) return;
+  if (e === 'done') return endActivity();
+  if (SHOW_SOUNDS[e]) audio.play(SHOW_SOUNDS[e]);
+  if (kind === 'kavadi' && e === 'step') audio.play('anklet');
+  if (e === 'finale') audio.play('burst');
+  if (SHOW_ENDS.has(e)) say(`${kind}Done`);
+}
 function onProp(e) {
   if (e === 'catch') murugan.play('catch');
   else if (e === 'caught') { audio.play('drop'); vfx.burst('sparkle', murugan.handL.getWorldPosition(v)); after(0.8, () => murugan.play('eat')); }
@@ -175,7 +209,7 @@ function wake() { if (state.mode === 'sleep') { away = false; setMode('idle'); }
 // ---------- travel: he lives on window top edges and the taskbar ----------
 // pos is the companion window's top-left corner in DIP; feet = pos + (width / 2, height - footPx).
 const pos = { x: 0, y: 0 };
-let bounds = null, plats = [], ground = null, route = null, faceDir = 0, polling = false, nextPoll = 0;
+let bounds = null, plats = [], hooks = [], ground = null, route = null, faceDir = 0, polling = false, nextPoll = 0;
 const FLOOR = 'floor', MARGIN = 26;
 const floorY = () => bounds.area.y + bounds.area.height - footPx;
 const feetX = () => pos.x + bounds.width / 2, feetY = () => pos.y + bounds.height - footPx;
@@ -191,7 +225,9 @@ async function poll() {
     if (first || (!route && !dragging && Math.hypot(b.x - pos.x, b.y - pos.y) > 3 && ground?.id === FLOOR)) { pos.x = b.x; pos.y = b.y; }
     const a = b.area;
     // Only ledges with headroom, on this screen, wide enough to stand on.
+    // A window without that room above it (any maximised one) can still hold his swing, hung from its top edge.
     plats = p.filter(q => q.x2 - q.x1 > 90 && q.y > a.y + b.height * 0.55 && q.y < a.y + a.height - 40 && q.x2 > a.x + 60 && q.x1 < a.x + a.width - 60);
+    hooks = p.filter(q => q.x2 - q.x1 > b.width * 0.7 && q.y >= a.y - 4 && q.y <= a.y + b.height * 0.55 && q.y + b.height <= a.y + a.height);
     plats.push({ id: FLOOR, y: floorY(), x1: a.x + b.width / 2 - MARGIN, x2: a.x + a.width - b.width / 2 + MARGIN });
     if (first) ground = plats[plats.length - 1];
     if (!route && !dragging) followGround();
@@ -199,6 +235,7 @@ async function poll() {
 }
 // Ride along when the window under him moves; flutter down when it goes away.
 function followGround() {
+  if (swinging) return followHook();
   const fx = feetX(), same = plats.filter(q => q.id === ground?.id);
   if (ground && same.length && ground.id !== FLOOR) {
     // Match the ledge whose two ends moved together (a drag); widths can change by a pixel or two.
@@ -213,6 +250,28 @@ function followGround() {
     }
   } else if (ground?.id === FLOOR) { if (Math.abs(feetY() - floorY()) < 3) return; }
   drop();
+}
+// ---------- the swing ----------
+const hang = q => ({ a: Math.max(q.x1 + bounds.width * 0.35, bounds.area.x + bounds.width / 2), b: Math.min(q.x2 - bounds.width * 0.35, bounds.area.x + bounds.area.width - bounds.width / 2) });
+function swingFrom(hook) {
+  const r = hang(hook); if (r.b < r.a) return wander(() => endActivity());
+  // Towards one side, so the middle of the user's work stays free.
+  const right = r.b - (r.b - r.a) * 0.06, left = r.a + (r.b - r.a) * 0.06, fx = feetX() > (r.a + r.b) / 2 ? right : left;
+  audio.play('flutter');
+  flyPath([{ x: fx - bounds.width / 2, y: Math.max(hook.y, bounds.area.y) }], 420, () => {
+    const live = hooks.find(q => q.id === hook.id && Math.abs(q.y - hook.y) < 40);
+    if (act !== 'explore' || !live) { ground = null; return endActivity(); }
+    ground = live; swinging = true; swing.show(true); after(0.5, () => swing.kick()); murugan.setPose?.('swing'); audio.play('chime'); say('swing');
+    after(rand(15, 24), endActivity);
+  });
+}
+function leaveSwing() { swinging = false; swing.show(false); murugan.setPose?.(null); ground = null; audio.play('flutter'); }
+function followHook() {
+  const fx = feetX(), live = hooks.filter(q => q.id === ground?.id).sort((p, q) => Math.abs(p.x1 - ground.x1) - Math.abs(q.x1 - ground.x1))[0];
+  if (!live) return endActivity();          // closed, minimised or moved down: he flutters to the ground
+  const r = hang(live), x = clamp(fx + live.x1 - ground.x1, r.a, Math.max(r.a, r.b)) - bounds.width / 2, y = Math.max(live.y, bounds.area.y);
+  ground = live;
+  if (Math.hypot(x - pos.x, y - pos.y) > 0.5) place(x, y);
 }
 // Fall to the first ledge below the feet.
 function drop() {
@@ -236,16 +295,23 @@ function leap(fx, plat, done) {
 function flyPath(points, speed, done) { begin({ kind: 'fly', points, i: 0, speed, v: 0, done }, 'fly'); }
 function finish() { const d = route.done; route = null; state.speed = 0; setMode(away ? 'sleep' : 'idle'); d?.(); }
 
+let exploreHook = true;
 const reach = q => ({ a: Math.max(q.x1 + MARGIN, bounds.area.x + bounds.width / 2), b: Math.min(q.x2 - MARGIN, bounds.area.x + bounds.area.width - bounds.width / 2) });
 // Walk to the best take-off point, jump to another ledge, wander there; repeat a few times.
 function explore(steps = 3) {
   if (act !== 'explore') return;
   if (!bounds || steps <= 0) return endActivity();
+  if (!ground) return after(0.6, () => explore(steps));      // still landing
   const others = plats.filter(q => q !== ground && !(q.id === ground?.id && Math.abs(q.y - ground.y) < 3)).filter(q => { const r = reach(q); return r.b > r.a; });
   // Prefer real windows over the taskbar so he is usually up on the user's windows.
   const wins = others.filter(q => q.id !== FLOOR), pool = wins.length && Math.random() < 0.8 ? wins : others;
-  if (!pool.length) return wander(() => endActivity());
-  const target = pool[Math.floor(Math.random() * pool.length)], t = reach(target), g = reach(ground);
+  const working = p => p.find(q => q.front), top = working(hooks);
+  // First choice is the window the user is working in: its top edge, or a swing from it.
+  if (top && !working(plats) && steps === 3 && (exploreHook || !wins.length || Math.random() < 0.7)) { exploreHook = false; return swingFrom(top); }
+  exploreHook = true;
+  if (!pool.length) return hooks.length && steps === 3 ? swingFrom(hooks[0]) : wander(() => endActivity());
+  const mine = working(wins);
+  const target = mine && Math.random() < 0.7 ? mine : pool[Math.floor(Math.random() * pool.length)], t = reach(target), g = reach(ground);
   const takeoff = g.b > g.a ? clamp(clamp(feetX(), t.a, t.b), g.a, g.b) : feetX();
   const jump = () => {
     if (act !== 'explore') return;
@@ -308,8 +374,10 @@ function stepRoute(dt) {
 }
 
 // ---------- director ----------
-const IDLE_POOL = ['mango', 'butterfly', 'rooster', 'rain', 'feed', 'meditate', 'veldrill', 'dance', 'fly', 'race'];
-let lastAct = '';
+const IDLE_POOL = ['mango', 'butterfly', 'rooster', 'rain', 'feed', 'meditate', 'veldrill', 'dance', 'fly', 'race', ...SHOWS];
+let lastAct = '', upcoming = '', bag = [];
+// Every activity gets its turn before one repeats.
+const nextFromPool = () => { if (!bag.length) bag = [...IDLE_POOL].sort(() => Math.random() - 0.5); return bag.pop(); };
 function direct() {
   const t = state.time;
   for (let i = timers.length - 1; i >= 0; i--) if (timers[i] && t >= timers[i].at) timers.splice(i, 1)[0].fn();
@@ -322,11 +390,13 @@ function direct() {
   if (waterWanted && !act && !route) { waterWanted = false; startActivity('water'); }
   if (away) return;
   if (t - workStart > 3000 && !route && !blessing) { workStart = t; if (quiet || !talk) say('rest'); else care('rest'); }
-  if (!act && !quiet && t > nextAct) {
+  if (!act && !quiet && !upcoming && t > nextAct - 6) {
     // Every other activity is wandering over the open windows.
-    let k = 'explore';
-    if (lastAct === 'explore') k = IDLE_POOL[Math.floor(Math.random() * IDLE_POOL.length)];
-    lastAct = k; startActivity(k);
+    upcoming = lastAct === 'explore' ? nextFromPool() : 'explore';
+    if (SHOWS.includes(upcoming)) ready(upcoming);
+  }
+  if (!act && !quiet && upcoming && t > nextAct) {
+    lastAct = upcoming; upcoming = ''; startActivity(lastAct);
   }
   if (!act && t > nextTalk) { nextTalk = t + rand(480, 900); if (!quiet && talk) care('care'); }
 }
@@ -341,6 +411,7 @@ function command(c) {
   else if (c === 'water') waterWanted = true;   // waits until he has finished what he is doing
   else if (c.startsWith('lang:')) lang = c.slice(5);
   else if (c === 'updated') updated = true;
+  else if (c === 'returned') returned = true;
   else if (c === 'mute') { audio.setMuted(!audio.muted); desktop?.reportMuted?.(audio.muted); }
   else if (c === 'quiet:on') { quiet = true; if (act) endActivity(); }
   else if (c === 'quiet:off') quiet = false;
@@ -351,7 +422,7 @@ function command(c) {
     if (!away) return;
     away = false; workStart = state.time;
     if (quiet || !talk) { setMode('idle'); murugan.play('wave'); say('back'); } else care('back');
-  } else if (['mango', 'race', 'butterfly', 'rooster', 'meditate', 'rain', 'veldrill', 'feed', 'fly', 'dance', 'explore'].includes(c)) startActivity(c);
+  } else if (['mango', 'race', 'butterfly', 'rooster', 'meditate', 'rain', 'veldrill', 'feed', 'fly', 'dance', 'explore', ...SHOWS].includes(c)) startActivity(c);
 }
 desktop?.onCommand(command);
 desktop?.reportMuted?.(audio.muted);
@@ -397,8 +468,18 @@ document.addEventListener('mouseleave', () => { if (!down) { hot = null; setThro
 
 // ---------- loop ----------
 let lookX = 0, lookY = 0, prev = performance.now(), acc = 0;
+let beatAt = 0, faults = 0;
+// A graphics reset leaves an empty window, so a fresh page is asked for at once.
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); desktop?.trouble?.('graphics lost'); });
 function frame(now) {
   requestAnimationFrame(frame);
+  try { step(now); faults = Math.max(0, faults - 0.01); } catch (e) {
+    console.error(e);
+    // One bad moment ends the activity; a lasting fault gets a fresh page.
+    if (++faults > 20) { faults = -1e9; desktop?.trouble?.(`error: ${e?.message}`); } else try { endActivity(); } catch { /* reported above */ }
+  }
+}
+function step(now) {
   acc += now - prev; prev = now;
   // About 20 fps asleep, 30 while he only stands there, 60 for everything else.
   const calm = state.mode === 'idle' && !act && !route && !down && state.mount === 0 && state.time > bubbleUntil && state.time - pointerSeen > 4;
@@ -409,21 +490,25 @@ function frame(now) {
   if (pickDue && !down) {
     pickDue = false; hot = pickPart(px, py); setThrough(!hot); canvas.classList.toggle('hot', !!hot);
   }
-  const f = props.focus;
+  const f = props.focus || shows.focus;
   if (f) { lookX = clamp(f.x / 1.6, -1, 1); lookY = clamp((f.y - 1.9) / 1.4, -1, 1); }
   else if (state.time - pointerSeen < 4) { lookX = clamp((px / innerWidth - 0.5) * 2.4, -1, 1); lookY = clamp((0.45 - py / innerHeight) * 2.2, -1, 1); }
   else { lookX = Math.sin(state.time * 0.31) * 0.35; lookY = Math.sin(state.time * 0.23) * 0.12; }
   state.look.x = damp(state.look.x, lookX, 5, dt); state.look.y = damp(state.look.y, lookY, 5, dt);
   murugan.mouth.getWorldPosition(mouth);
   direct(); stepRoute(dt);
-  peacock.update(state.mode === 'walk' ? dt * 2.1 : dt, state); stage(dt); murugan.update(dt, state); vfx.update(dt, state); props.update(dt, state);
+  peacock.update(state.mode === 'walk' ? dt * 2.1 : dt, state); stage(dt); murugan.update(dt, state); vfx.update(dt, state); props.update(dt, state); shows.update(dt, state);
   renderer.render(scene, camera);
+  if (now - beatAt > 2000 && !renderer.getContext().isContextLost()) {
+    const p = murugan.group.position, ok = Number.isFinite(p.x + p.y + p.z + pos.x + pos.y + state.time);
+    if (ok) { beatAt = now; desktop?.alive?.(); } else { beatAt = now + 1e9; desktop?.trouble?.('lost his place'); }
+  }
 }
 
 (async () => {
   try { name = (await desktop?.getName?.()) || ''; } catch { name = ''; }
   setThrough(true);
-  after(1.2, () => { murugan.play('wave'); audio.play('bell'); openFan(8); say(updated ? 'updated' : Math.random() < 0.5 ? 'hello' : greetingKind(new Date().getHours())); });
+  after(1.2, () => { if (returned) return; murugan.play('wave'); audio.play('bell'); openFan(8); say(updated ? 'updated' : Math.random() < 0.5 ? 'hello' : greetingKind(new Date().getHours())); });
   requestAnimationFrame(frame);
 })();
-window.__murugan = { state, command, get act() { return act; }, get blessing() { return blessing; }, care, murugan, get ground() { return ground; }, get plats() { return plats; }, pos, get name() { return name; } };
+window.__murugan = { state, command, get act() { return act; }, get blessing() { return blessing; }, care, murugan, get ground() { return ground; }, get plats() { return plats; }, get hooks() { return hooks; }, get swinging() { return swinging; }, get swing() { return swing; }, pos, get name() { return name; } };

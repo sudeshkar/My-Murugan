@@ -30,7 +30,7 @@ ipcRenderer.on('name', (_event, name) => {
 contextBridge.exposeInMainWorld('desktop', {
   moveBy: (dx, dy) => ipcRenderer.send('move-by', Number(dx), Number(dy)),
   moveTo: (x, y) => ipcRenderer.send('move-to', Number(x), Number(y)),
-  // [{ id, y, x1, x2 }]: visible top edges of open windows, geometry only.
+  // [{ id, y, x1, x2, front }]: visible top edges of open windows, geometry only.
   getPlatforms: () => ipcRenderer.invoke('get-platforms'),
   getBounds: () => ipcRenderer.invoke('get-bounds'),
   setClickThrough: (flag) => ipcRenderer.send('click-through', Boolean(flag)),
@@ -39,6 +39,9 @@ contextBridge.exposeInMainWorld('desktop', {
     if (listeners.size) for (const command of pending.splice(0)) cb(command);
     return off;
   },
+  // Sent about every two seconds while he is being drawn, and when drawing fails.
+  alive: () => ipcRenderer.send('alive'),
+  trouble: (what) => ipcRenderer.send('trouble', String(what)),
   showMenu: () => ipcRenderer.send('show-menu'),
   // The page owns the sound setting; it reports it at start and after each change.
   reportMuted: (muted) => ipcRenderer.send('report-muted', Boolean(muted)),

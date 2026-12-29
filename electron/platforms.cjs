@@ -88,6 +88,7 @@ function subtract(stretches, x1, x2) {
 function scan() {
   const covers = [];             // windows in front of the current one
   const result = [];
+  let front = true;
   for (const hwnd of api.windows()) {
     if (!api.IsWindowVisible(hwnd) || api.IsIconic(hwnd)) continue;
     const ex = api.GetWindowLongPtr(hwnd, GWL_EXSTYLE);
@@ -111,21 +112,23 @@ function scan() {
         if (c.y1 <= w.y1 && c.y2 > w.y1) stretches = subtract(stretches, c.x1, c.x2);
         if (!stretches.length) break;
       }
-      if (stretches.length) addVisible(result, String(hwnd), w.y1, stretches);
+      // The first one is the window the user is working in.
+      if (stretches.length) addVisible(result, String(hwnd), w.y1, stretches, front);
+      front = false;
     }
     covers.push(w);
   }
   return result;
 }
 
-function addVisible(result, id, y, stretches) {
+function addVisible(result, id, y, stretches, front) {
   for (const [from, to] of stretches) {
     for (const m of monitorRects()) {
       if (y < m.y1 || y >= m.y2) continue;
       const x1 = Math.max(from, m.x1), x2 = Math.min(to, m.x2);
       if (x2 <= x1) continue;
       const r = screen.screenToDipRect(null, { x: x1, y, width: x2 - x1, height: 1 });
-      if (r.width >= MIN_STRETCH) result.push({ id, y: r.y, x1: r.x, x2: r.x + r.width });
+      if (r.width >= MIN_STRETCH) result.push({ id, y: r.y, x1: r.x, x2: r.x + r.width, front });
     }
   }
 }
@@ -160,6 +163,14 @@ function moveOwnWindow(win, display, pos, size) {
   ) !== 0;
 }
 
+const EX_TOPMOST = 0x8;
+
+// Whether Windows still keeps the window above ordinary ones. Electron's own flag can be out of date.
+function isInFront(win) {
+  if (!ready()) return win.isAlwaysOnTop();
+  return Boolean(api.GetWindowLongPtr(Number(win.getNativeWindowHandle().readBigInt64LE()), GWL_EXSTYLE) & EX_TOPMOST);
+}
+
 function getPlatforms() {
   if (!ready()) return [];
   const now = performance.now();
@@ -177,4 +188,4 @@ function getPlatforms() {
 
 const displaysChanged = () => { monitors = null; cachedAt = -Infinity; };
 
-module.exports = { getPlatforms, moveOwnWindow, displaysChanged };
+module.exports = { getPlatforms, moveOwnWindow, displaysChanged, isInFront };

@@ -182,6 +182,109 @@ export function createAudio(options = {}) {
       }
       return dur + 0.2;
     },
+    drum(t) {
+      // one hand-drum beat: a tuned low stroke, the ringing head and a soft slap; no two are quite alike
+      const v = rand(0.82, 1), p = rand(0.985, 1.015);
+      const low = osc('sine', 215 * p, t, 0.34, env(t, 0.003, 0.4 * v, 0.34, 0.1)); low.frequency.exponentialRampToValueAtTime(146.8 * p, t + 0.06);
+      const mid = osc('triangle', 350 * p, t, 0.2, env(t, 0.002, 0.42 * v, 0.2, 0.15)); mid.frequency.exponentialRampToValueAtTime(293.7 * p, t + 0.04);
+      osc('sine', 587.3 * p, t, 0.15, env(t, 0.002, 0.26 * v, 0.15, 0.15));
+      hiss(t, 0.05, filter('bandpass', rand(1300, 1700), 0.9, env(t, 0.002, 0.3 * v, 0.05)));
+      return 0.4;
+    },
+    anklet(t) {
+      // a handful of tiny bells that never fall exactly together
+      for (let i = 0; i < 8; i++) {
+        const at = t + (i ? rand(0, 0.06) : 0), f = rand(3100, 6200), d = rand(0.09, 0.22);
+        osc('sine', f, at, d, env(at, 0.003, rand(0.03, 0.065), d, 0.25));
+        osc('sine', f * 1.51, at, d * 0.5, env(at, 0.003, 0.014, d * 0.5));
+      }
+      return 0.35;
+    },
+    lamp(t) {
+      // a wick catching, and one quiet note of Mohanam, different for each lamp
+      const f = filter('bandpass', 420, 0.9, swell(t, 0.07, 0.3, 0.32, 0.22, 0.2));
+      f.frequency.setValueAtTime(420, t); f.frequency.exponentialRampToValueAtTime(1300, t + 0.12); f.frequency.exponentialRampToValueAtTime(500, t + 0.32);
+      hiss(t, 0.32, f);
+      const p = 587.3 * [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3][Math.floor(Math.random() * 5)], at = t + 0.09;
+      osc('sine', p, at, 1.3, env(at, 0.012, 0.14, 1.3, 0.6)); osc('sine', p * 2.003, at, 0.7, env(at, 0.01, 0.035, 0.7, 0.5));
+      return 1.5;
+    },
+    rocket(t) {
+      const d = rand(0.85, 1), p = rand(0.92, 1.08);
+      const f = filter('bandpass', 800, 1.8, swell(t, 0.12, 0.34, d, 0.5, 0.25));
+      f.frequency.setValueAtTime(800, t); f.frequency.exponentialRampToValueAtTime(3000 * p, t + d);
+      hiss(t, d, f);
+      const w = osc('sine', 620 * p, t, d, swell(t, 0.15, 0.05, d, 0.6, 0.4)); w.frequency.exponentialRampToValueAtTime(1750 * p, t + d);
+      return d;
+    },
+    burst(t) {
+      // a round, far-away boom, then falling crackle
+      const p = rand(0.9, 1.1);
+      const a = osc('sine', 150 * p, t, 0.7, env(t, 0.006, 0.5, 0.7, 0.4)); a.frequency.exponentialRampToValueAtTime(62 * p, t + 0.25);
+      const b = osc('triangle', 420 * p, t, 0.32, env(t, 0.005, 0.34, 0.32, 0.4)); b.frequency.exponentialRampToValueAtTime(140 * p, t + 0.2);
+      const f = filter('lowpass', 2400, 0.5, env(t, 0.005, 0.6, 0.8, 0.5));
+      f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(350, t + 0.6);
+      hiss(t, 0.8, f);
+      for (let i = 0; i < 16; i++) {
+        const at = t + 0.22 + i * 0.06 + rand(0, 0.05);
+        hiss(at, 0.03, filter('bandpass', rand(2600, 5600), 2.5, env(at, 0.002, 0.2 * (1 - i / 18) * rand(0.5, 1), 0.03, 0.4)));
+      }
+      return 1.4;
+    },
+    wind(t) {
+      const dur = 3.4;
+      for (const [f0, f1, f2, q, l] of [[320, 760, 380, 1.3, 0.42], [700, 1500, 800, 3, 0.17]]) {
+        const f = filter('bandpass', f0, q, swell(t, 1.2, l, dur, 1.7, 0.2));
+        f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1 * rand(0.85, 1.15), t + 1.4); f.frequency.exponentialRampToValueAtTime(f2, t + dur);
+        hiss(t, dur, f);
+      }
+      return dur;
+    },
+    boil(t) {
+      // bubbles crowd together until the pot foams over
+      const dur = 3;
+      for (let i = 0; i < 34; i++) {
+        const at = t + (i / 34) ** 0.7 * 2.6 + rand(0, 0.06), f = rand(260, 560) * (1 + i / 60), d = rand(0.06, 0.12);
+        const o = osc('sine', f, at, d, env(at, 0.006, rand(0.1, 0.24), d, 0.15)); o.frequency.exponentialRampToValueAtTime(f * rand(1.4, 1.9), at + d);
+      }
+      hiss(t, dur, filter('highpass', 1800, 0.4, filter('lowpass', 6000, 0.4, swell(t, 2, 0.07, dur, 0.9))));
+      return dur;
+    },
+    thunder(t) {
+      // distant and soft: weather, not a threat
+      for (const [d, l, len] of [[0, 0.55, 1.5], [0.45, 0.4, 1.6], [1.05, 0.28, 2]]) {
+        const at = t + d, f = filter('lowpass', 420, 0.6, swell(at, 0.14, l, len, len - 0.2, 0.4));
+        f.frequency.setValueAtTime(420, at); f.frequency.exponentialRampToValueAtTime(110, at + len);
+        hiss(at, len, f);
+      }
+      hiss(t, 1.2, filter('bandpass', 520, 0.7, swell(t, 0.1, 0.14, 1.2, 1, 0.4)));
+      return 3.1;
+    },
+    strike(t) {
+      // the vel lands as light: a rush, a warm thump, a bright ring on the partials of the bell
+      const f = filter('bandpass', 5200, 0.9, env(t, 0.004, 0.34, 0.55, 0.5));
+      f.frequency.setValueAtTime(5200, t); f.frequency.exponentialRampToValueAtTime(900, t + 0.4);
+      hiss(t, 0.55, f);
+      const o = osc('sine', 220, t, 0.5, env(t, 0.004, 0.45, 0.5, 0.3)); o.frequency.exponentialRampToValueAtTime(73.4, t + 0.16);
+      [587.3, 1174.7, 1762, 2349.3, 2936.7].forEach((p, i) => {
+        const d = 2 - i * 0.28, g = env(t, 0.004, 0.13 / (1 + i * 0.4), d, 0.6);
+        osc('sine', p * 0.999, t, d, g); osc('sine', p * 1.0015, t, d, g);
+      });
+      return 2.1;
+    },
+    conch(t) {
+      // a long breath into the shell: it leans up into the note, holds and lets go
+      const dur = 2.9, g = swell(t, 0.4, 0.23, dur, 0.9, 0.6), body = filter('lowpass', 500, 0.8, g);
+      body.frequency.setValueAtTime(500, t); body.frequency.linearRampToValueAtTime(1500, t + 0.9); body.frequency.linearRampToValueAtTime(600, t + dur);
+      const vib = ctx.createGain(); vib.gain.value = 7; osc('sine', 4.6, t, dur, vib);
+      for (const [type, detune, level] of [['sawtooth', -4, 0.34], ['triangle', 5, 0.7]]) {
+        const l = ctx.createGain(); l.gain.value = level; l.connect(body);
+        const o = osc(type, 272, t, dur, l); o.detune.value = detune; vib.connect(o.detune);
+        o.frequency.exponentialRampToValueAtTime(293.7, t + 0.38); o.frequency.setValueAtTime(293.7, t + dur - 0.5); o.frequency.exponentialRampToValueAtTime(284, t + dur);
+      }
+      hiss(t, dur, filter('bandpass', 880, 1, swell(t, 0.25, 0.05, dur, 1, 0.3)));
+      return dur;
+    },
   };
 
   function sleepWhenIdle() {
